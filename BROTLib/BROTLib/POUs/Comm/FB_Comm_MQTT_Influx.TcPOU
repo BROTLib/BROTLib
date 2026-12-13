@@ -133,6 +133,8 @@ IF Cabinet <> 0 AND_THEN Cabinet.ControlMode = E_ControlMode.local AND_THEN F_Mq
 		AltAz.Altitude := GVL_Math.LREAL_MIN;
 	END_IF
 	ADSLOGSTR( ADSLOG_MSGTYPE_WARN OR ADSLOG_MSGTYPE_LOG, 'MQTT %s refused: cabinet switch on Local', parameter);
+	// also on the log topic: the ADS log is not visible to the client that sent the command (MONETcommon#299)
+	PublishLog(level := 'WARNING', message := CONCAT(CONCAT('MQTT ', parameter), ' refused: cabinet switch on Local'));
 	RETURN;
 END_IF
 IF parameter = 'power' AND Telescope <> 0 THEN

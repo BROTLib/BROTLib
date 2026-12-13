@@ -18,6 +18,7 @@ Jog_Foreign_Token_Is_Rejected();
 Jog_Times_Out_Without_Keep_Alive();
 Jog_Released_When_Switch_Goes_Remote();
 Jog_Stops_At_The_Descriptor_Limit();
+Fast_Jog_Keeps_Its_Margin_From_The_Limit();
 MoveAxisTo_Checks_Range_And_Writes_An_Edge();
 MoveAxisTo_Needs_A_Calibrated_Ready_Axis();
 Capability_Flags_Are_Respected();
@@ -47,6 +48,7 @@ fbHmi.astAxisInfo[1].eRole := BROTLib.E_HmiAxisRole.azimuth;
 fbHmi.astAxisInfo[1].sUnit := 'deg';
 fbHmi.astAxisInfo[1].fMin := -10.0;
 fbHmi.astAxisInfo[1].fMax := 10.0;
+fbHmi.astAxisInfo[1].fFastJogMargin := 3.0;
 fbHmi.astAxisInfo[1].bCanJog := TRUE;
 fbHmi.astAxisInfo[1].bCanHome := TRUE;
 fbHmi.astAxisInfo[1].bCanEnable := TRUE;
@@ -285,6 +287,49 @@ TEST_FINISHED();
 ]]></ST>
 </Implementation>
 </Method>
+<Method Name="Fast_Jog_Keeps_Its_Margin_From_The_Limit" Id="{3b8f1d6e-4a29-4c73-b5e0-9d1f7a2c8e45}">
+<Declaration><![CDATA[// A fast jog is released fFastJogMargin before the limit it heads for; one that starts there is slow and stays slow (7.1).
+METHOD PRIVATE Fast_Jog_Keeps_Its_Margin_From_The_Limit
+VAR
+	fbHmi		: BROTLib.FB_HmiGateway;
+	cabinet		: FB_CabinetStub;
+	axis		: FB_AxisStub(comm := 0);
+	eRes		: BROTLib.E_HmiResult;
+END_VAR
+]]></Declaration>
+<Implementation>
+<ST><![CDATA[TEST('Fast_Jog_Keeps_Its_Margin_From_The_Limit');
+cabinet.eMode := BROTLib.E_ControlMode.local;
+Wire(fbHmi, cabinet, axis);	// -10..10, margin 3
+axis.ActualPosition := 0.0;
+eRes := fbHmi.Jog(1, 1, FALSE, 42);
+fbHmi();
+AssertTrue(Condition := axis.MovePos AND NOT axis.JogSlow, Message := 'fast away from the limits');
+axis.ActualPosition := 7.5;
+fbHmi();
+AssertFalse(Condition := axis.MovePos, Message := 'fast jog released inside the margin');
+eRes := fbHmi.Jog(1, 1, FALSE, 42);
+fbHmi();
+AssertTrue(Condition := axis.MovePos AND axis.JogSlow, Message := 'a jog that starts inside the margin is slow');
+eRes := fbHmi.Jog(1, 1, FALSE, 42);
+fbHmi();
+AssertTrue(Condition := axis.MovePos AND axis.JogSlow, Message := 'and stays slow while held');
+eRes := fbHmi.Jog(1, 0, FALSE, 42);
+fbHmi();
+eRes := fbHmi.Jog(1, -1, FALSE, 42);
+fbHmi();
+AssertTrue(Condition := axis.MoveNeg AND NOT axis.JogSlow, Message := 'away from the near limit it is fast');
+eRes := fbHmi.Jog(1, 0, FALSE, 42);
+fbHmi();
+fbHmi.astAxisInfo[1].fFastJogMargin := 0.0;
+fbHmi();
+eRes := fbHmi.Jog(1, 1, FALSE, 42);
+fbHmi();
+AssertTrue(Condition := axis.MovePos AND NOT axis.JogSlow, Message := 'margin 0: fast up to the limit');
+TEST_FINISHED();
+]]></ST>
+</Implementation>
+</Method>
 <Method Name="MoveAxisTo_Checks_Range_And_Writes_An_Edge" Id="{85746c66-5070-4b11-8379-e6e999071d5c}">
 <Declaration><![CDATA[// MoveAxisTo: range from the descriptor, then Position and a fresh MoveAxis edge in the cyclic body (5.4.1); Stop() writes one StopAxis edge.
 METHOD PRIVATE MoveAxisTo_Checks_Range_And_Writes_An_Edge
@@ -443,6 +488,7 @@ fbHmi();
 AssertTrue(Condition := fbHmi.stStatus.nAxisCount = 1, Message := 'the focus is slot 1');
 AssertTrue(Condition := fbHmi.stStatus.aAxis[1].stInfo.eRole = BROTLib.E_HmiAxisRole.focus, Message := 'role focus');
 AssertEquals_LREAL(Expected := 100.0, Actual := fbHmi.stStatus.aAxis[1].stInfo.fMax, Delta := 1.0E-9, Message := 'fMax from the focus');
+AssertEquals_LREAL(Expected := 0.0, Actual := fbHmi.stStatus.aAxis[1].stInfo.fFastJogMargin, Delta := 1.0E-9, Message := 'no fast-jog margin on the focus');
 eRes := fbHmi.MoveFocus(150.0);
 AssertTrue(Condition := eRes = BROTLib.E_HmiResult.rejected_argument, Message := 'above the travel');
 eRes := fbHmi.MoveFocus(50.0);
