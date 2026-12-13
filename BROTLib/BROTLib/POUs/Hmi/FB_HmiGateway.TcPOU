@@ -28,7 +28,7 @@ VAR_INPUT
 	ipSafety			: I_SafetyDiagnostics;	// optional
 	bTelescopeRunsInLocal	: BOOL;				// project constant: TRUE where the telescope control runs with the switch on Local (IAG50cm),
 												//   FALSE where Local suspends it (MONETS, MONETN); replaced by NOT ipTelescopeStatus.Suspended where wired
-	tJogTimeout			: TIME := T#400MS;		// dead-man timeout: no Jog call for this long releases the jog (the HMI calls every 150 ms)
+	tJogTimeout			: TIME := T#400MS;		// dead-man timeout: no Jog call for this long releases the jog (the HMI calls at least every 150 ms)
 END_VAR
 VAR_OUTPUT
 	stStatus			: ST_HmiStatus;			// the only symbol the HMI reads
@@ -60,6 +60,7 @@ VAR
 	nJogAxis			: INT;
 	nJogDir				: SINT;
 	bJogSlow			: BOOL;
+	bJogForcedSlow		: BOOL;					// a fast jog that started near the limit runs slow until released
 	nJogToken			: UDINT;
 	bJogCalled			: BOOL;					// a valid Jog call arrived since the last cycle: restarts the watchdog
 	bJogRelease			: BOOL;					// a release was requested (Jog with direction 0, reversal)
@@ -363,7 +364,7 @@ END_IF
 </Implementation>
 </Method>
 <Method Name="Jog" Id="{88f8c175-f55a-4169-912e-9b5600f66dfe}">
-<Declaration><![CDATA[// Jog while pressed (section 7): the HMI calls every 150 ms while the button is held and once with nDirection 0 on release.
+<Declaration><![CDATA[// Jog while pressed (section 7): the HMI calls at least every 150 ms while the button is held and once with nDirection 0 on release.
 // nDirection -1/0/+1, 0 = release (a stop direction command, any mode). nToken identifies the browser session (7.2).
 {attribute 'TcRpcEnable'}
 METHOD Jog : E_HmiResult
@@ -416,10 +417,14 @@ ELSIF NOT bJogOwned AND aipSlot[i].Busy THEN
 	Jog := E_HmiResult.rejected_axis_busy;
 ELSE
 	// the levels are written by the cyclic body
+	IF NOT bJogOwned THEN
+		// a fast jog asked for near the limit starts slow: its run-out would carry the axis past the limit
+		bJogForcedSlow := NOT bSlow AND _InFastJogZone(nAxis := i, nDirection := nDirection);
+	END_IF
 	bJogOwned := TRUE;
 	nJogAxis := i;
 	nJogDir := nDirection;
-	bJogSlow := bSlow;
+	bJogSlow := bSlow OR bJogForcedSlow;
 	nJogToken := nToken;
 	bJogCalled := TRUE;
 END_IF
@@ -878,6 +883,7 @@ IF ipFocus <> 0 THEN
 		aInfo[nAxes].eRole := E_HmiAxisRole.focus;
 		aInfo[nAxes].fMin := ipFocus.MinPosition;	// the travel the focus accepts, not the descriptor
 		aInfo[nAxes].fMax := ipFocus.MaxPosition;
+		aInfo[nAxes].fFastJogMargin := 0.0;		// the margin is for the run-out of the mount axes; the focus travel is short
 	ELSE
 		bConfigError := TRUE;
 	END_IF
@@ -1108,6 +1114,21 @@ _Record(stReq.nId, stReq.eCommand, bOk, eReason);
 ]]></ST>
 </Implementation>
 </Method>
+<Method Name="_InFastJogZone" Id="{7c0e5f2a-91d4-4b6e-a3f8-2d5b8c14e6a9}">
+<Declaration><![CDATA[// TRUE within fFastJogMargin of the descriptor limit the jog heads for.
+METHOD PRIVATE _InFastJogZone : BOOL
+VAR_INPUT
+	nAxis		: INT;
+	nDirection	: SINT;
+END_VAR
+]]></Declaration>
+<Implementation>
+<ST><![CDATA[_InFastJogZone := aInfo[nAxis].fFastJogMargin > 0.0 AND
+	((nDirection > 0 AND aipSlot[nAxis].ActualPosition >= aInfo[nAxis].fMax - aInfo[nAxis].fFastJogMargin) OR
+	(nDirection < 0 AND aipSlot[nAxis].ActualPosition <= aInfo[nAxis].fMin + aInfo[nAxis].fFastJogMargin));
+]]></ST>
+</Implementation>
+</Method>
 <Method Name="_ReleaseJog" Id="{3f5422a6-3346-4cc7-a520-952ac82ff756}">
 <Declaration><![CDATA[METHOD PRIVATE _ReleaseJog
 ]]></Declaration>
@@ -1150,6 +1171,11 @@ ELSIF bJogRelease OR NOT bMotionAllowed OR bEstop OR bSafetyError OR aipSlot[i].
 	_ReleaseJog();
 ELSIF (nJogDir > 0 AND (aipSlot[i].InPosLimit OR aipSlot[i].ActualPosition >= aInfo[i].fMax)) OR
 		(nJogDir < 0 AND (aipSlot[i].InNegLimit OR aipSlot[i].ActualPosition <= aInfo[i].fMin)) THEN
+	_ReleaseJog();
+ELSIF NOT bJogSlow AND_THEN _InFastJogZone(nAxis := i, nDirection := nJogDir) THEN
+	// a fast jog runs on for degrees after the release, so it is released this far before the limit; the operator
+	// goes on with the next press, which is slow there
+	ADSLOGSTR( ADSLOG_MSGTYPE_HINT OR ADSLOG_MSGTYPE_LOG, 'HMI jog %s: fast jog released near the limit', aInfo[i].sName);
 	_ReleaseJog();
 ELSIF tonJog.Q THEN
 	ADSLOGSTR( ADSLOG_MSGTYPE_WARN OR ADSLOG_MSGTYPE_LOG, 'HMI jog %s released: no keep-alive', aInfo[i].sName);

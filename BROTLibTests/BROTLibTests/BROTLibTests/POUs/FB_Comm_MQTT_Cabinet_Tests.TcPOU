@@ -57,6 +57,7 @@ focus.nStop := 0;
 <Declaration><![CDATA[// Cabinet switch on Local: power, park, gohome, reset and focus are refused with a log line; the stop passes (X9).
 METHOD PRIVATE Local_Refuses_Motion_Verbs
 VAR
+	nQueued	: UINT;
 END_VAR
 ]]></Declaration>
 <Implementation>
@@ -65,6 +66,7 @@ IF NOT bLocal_Refuses_Motion_Verbs THEN
 	bLocal_Refuses_Motion_Verbs := TRUE;
 	ResetHandler();
 	cabinet.eMode := BROTLib.E_ControlMode.local;
+	nQueued := fbComm.logQueued;
 	fbComm._handleMQTTMessage(sPayloadRcv := 'command power=1');
 	fbComm._handleMQTTMessage(sPayloadRcv := 'command park=1');
 	fbComm._handleMQTTMessage(sPayloadRcv := 'command gohome=1');
@@ -72,6 +74,7 @@ IF NOT bLocal_Refuses_Motion_Verbs THEN
 	fbComm._handleMQTTMessage(sPayloadRcv := 'command focus=20');
 	AssertEquals_INT(Expected := 0, Actual := stub.nOther, Message := 'Local: power/park/gohome/reset not forwarded');
 	AssertEquals_LREAL(Expected := 10.0, Actual := focus.Position, Delta := 1.0E-9, Message := 'Local: focus target not written');
+	AssertEquals_UINT(Expected := nQueued + 5, Actual := fbComm.logQueued, Message := 'Local: one line on the log topic per refusal (MONETcommon#299)');
 	fbComm._handleMQTTMessage(sPayloadRcv := 'command stop=1');
 	AssertEquals_INT(Expected := 1, Actual := stub.nOther, Message := 'Local: stop passes');
 	cabinet.eMode := BROTLib.E_ControlMode.remote;

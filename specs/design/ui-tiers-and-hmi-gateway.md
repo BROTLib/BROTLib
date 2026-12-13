@@ -701,7 +701,8 @@ needs; on a different major or a lower minor it shows a blocking banner and disa
 The library version itself follows [custom-library-versioning.md](custom-library-versioning.md); the contract version
 changes only when the HMI-visible surface changes.
 
-History: 1.0 first contract; 1.1 `ST_HmiStatus.sTelescopeName` (and the gateway input of the same name) added. BROTweb
+History: 1.0 first contract; 1.1 `ST_HmiStatus.sTelescopeName` (and the gateway input of the same name) added; 1.2
+`ST_HmiAxisInfo.fFastJogMargin` added (7.1). BROTweb
 keeps `MIN_CONTRACT_MINOR = 0` as long as the name is only cosmetic (an older PLC leaves the header empty); it needs 1 only
 if a feature depends on the name.
 
@@ -789,8 +790,8 @@ shows `ReadyState` and the blocker set only.
 
 ### 7.1 Behaviour
 
-Jog is "move while pressed". The HMI calls `Jog(nAxis, nDirection, bSlow, nToken)` every **150 ms** while the button
-is held and once with `nDirection := 0` on release. The gateway writes `MovePos`/`MoveNeg` of that axis every cycle
+Jog is "move while pressed". The HMI calls `Jog(nAxis, nDirection, bSlow, nToken)` at least every **150 ms** while the
+button is held (BROTweb: every 100 ms, to leave more room for a late call, 7.3) and once with `nDirection := 0` on release. The gateway writes `MovePos`/`MoveNeg` of that axis every cycle
 while the jog is valid and releases them when any of the following holds:
 
 | Release condition | Detected by |
@@ -801,6 +802,7 @@ while the jog is valid and releases them when any of the following holds:
 | `PendantActive` becomes TRUE | each cycle |
 | `EstopActive` or `SafetyError` | each cycle |
 | axis `Error`, the axis reports the limit switch in the jog direction, or `fPosition` reaches the descriptor's `fMax` (jog +) or `fMin` (jog -) | each cycle; a jog towards a descriptor limit the axis is already at is rejected |
+| fast jog only: `fPosition` comes within the descriptor's `fFastJogMargin` of the limit it heads for | each cycle. A fast jog asked for inside the margin starts slow and stays slow until released. Reason: the fast jog runs on after the release (MONET/N 2026-12-13: azimuth 11.2 deg, altitude 6.4 deg), the slow one about 1 deg. Default 15 (unit of the axis), 0 = no margin; the focus slot has none |
 | `Stop()` RPC (allowed in every mode) | the call |
 | another axis or direction requested | the call (the old one is released first; a direction reversal needs a release) |
 
@@ -817,6 +819,9 @@ a jog the panel started.
 
 ### 7.3 Timing
 
+- Call period: BROTweb calls every 100 ms since 2026-12 (on MONET/N, 150 ms calls against the 400 ms timeout let go of
+  a held button on rare stalls of 250-400 ms, IAG#23; cause not found). The reasoning and the measurements below were
+  made with 150 ms, which stays the longest allowed period.
 - Call period 150 ms: fast enough that a lost call is noticed well within a fraction of a second, slow enough for a
   door-panel browser and the TcHMI server (about 7 RPCs per second for one held button).
 - Timeout 400 ms: more than two call periods (300 ms), so one lost or late call does not stop the axis; the 100 ms

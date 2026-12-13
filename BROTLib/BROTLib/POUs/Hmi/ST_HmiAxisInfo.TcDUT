@@ -16,6 +16,9 @@ STRUCT
 	bCanEnable		: BOOL;			// the HMI may switch the axis enable
 	bCanMoveTo		: BOOL;			// the HMI may command a go-to-position (MoveAxisTo) within fMin..fMax
 	fMaintVelocity	: LREAL;		// unit/s, slow velocity of MoveAxisTo; 0 = use the axis's current velocity
+	// unit: no fast HMI jog closer than this to fMin/fMax (it starts slow there, a running fast jog is released). A fast jog
+	// runs on after the release (MONET/N 2026-12-13: azimuth 11.2 deg, altitude 6.4 deg). 0 = no margin. The focus slot has none.
+	fFastJogMargin	: LREAL := 15.0;
 END_STRUCT
 END_TYPE
 ]]></Declaration>
