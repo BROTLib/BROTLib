@@ -321,6 +321,10 @@ the interface references (`Telescope`, `AltAzTelescope`, `RaDecTelescope`,
 `Focus`, `Filter`, `Nasmyth`, `Dome`, `Roof`, `MirrorCovers`). Telemetry is
 published at 1 s while slewing/tracking and 5 s when idle.
 
+A refused command is written to the ADS log and, as a `WARNING` line with the reason, to the log topic, so the client
+that sent it sees it. An identical line goes to the log topic at most once per `tRefusalRepeat` (default 5 s); the next
+one says how many repeats were left out (`refusalsSuppressed` counts them all).
+
 `focus` is applied only while the telescope reports READY_STATE 1 (online, `I_Telescope.ReadyState`); parked,
 parking, starting up, in error or with no `Telescope` connected it is rejected with a log entry (BROTLib#74). The
 park and startup sequences set the focus themselves and are not affected. A `focus` target outside
