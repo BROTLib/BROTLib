@@ -488,6 +488,8 @@ TYPE ST_HmiAxisInfo : STRUCT
     bCanEnable: BOOL;            // the HMI may switch the axis enable (MONET manual mode; see O10)
     bCanMoveTo: BOOL;            // the HMI may command a go-to-position (MoveAxisTo) within fMin..fMax
     fMaintVelocity : LREAL;      // unit/s, slow velocity of MoveAxisTo (5.4.1); 0 = use the axis's current velocity
+    bCanGoHome : BOOL;           // the HMI offers a move to fHome: MoveAxisTo(nAxis, fHome), for the focus slot MoveFocus(fHome)
+    fHome      : LREAL;          // home position of the telescope configuration, the one Home() moves to; within fMin..fMax
 END_STRUCT END_TYPE
 ```
 
@@ -702,7 +704,8 @@ The library version itself follows [custom-library-versioning.md](custom-library
 changes only when the HMI-visible surface changes.
 
 History: 1.0 first contract; 1.1 `ST_HmiStatus.sTelescopeName` (and the gateway input of the same name) added; 1.2
-`ST_HmiAxisInfo.fFastJogMargin` added (7.1). BROTweb
+`ST_HmiAxisInfo.fFastJogMargin` added (7.1); 1.4 (1.3 is local power-on, on its own branch) `ST_HmiAxisInfo.bCanGoHome` and `fHome` added (move to the home
+position through `MoveAxisTo`, no method of its own). BROTweb
 keeps `MIN_CONTRACT_MINOR = 0` as long as the name is only cosmetic (an older PLC leaves the header empty); it needs 1 only
 if a feature depends on the name.
 
