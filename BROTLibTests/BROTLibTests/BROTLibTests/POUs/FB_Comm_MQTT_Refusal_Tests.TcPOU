@@ -1,0 +1,160 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+<POU Name="FB_Comm_MQTT_Refusal_Tests" Id="{8d2a5f71-90c4-4e36-ab18-62f7c0d3e954}" SpecialFunc="None">
+<Declaration><![CDATA[// Tests that a command refused by BROTLib.FB_Comm_MQTT_Influx also reaches the log topic (FB_CommLogProbe records the
+// lines, no broker). One probe per test, so no test sees the lines or the repeat suppression of another.
+FUNCTION_BLOCK FB_Comm_MQTT_Refusal_Tests EXTENDS TcUnit.FB_TestSuite
+VAR
+	stub	: FB_TelescopeStub;
+	focus	: FB_FocusStub(comm := 0);
+	fbFocusOff	: FB_CommLogProbe := (bLinkUp := TRUE);
+	fbPair	: FB_CommLogProbe := (bLinkUp := TRUE);
+	fbMisc	: FB_CommLogProbe := (bLinkUp := TRUE);
+	fbRepeat	: FB_CommLogProbe := (bLinkUp := TRUE);
+	fbOk	: FB_CommLogProbe := (bLinkUp := TRUE);
+	bFocus_Offline_Reaches_Log_Topic	: BOOL;
+	bIncomplete_Pair_And_Bad_Value_Reach_Log_Topic	: BOOL;
+	bPower_Value_Spaces_And_Missing_Device_Reach_Log_Topic	: BOOL;
+	bRepeated_Refusal_Is_Sent_Once	: BOOL;
+	bAccepted_Command_Writes_No_Line	: BOOL;
+END_VAR
+]]></Declaration>
+<Implementation>
+<ST><![CDATA[Focus_Offline_Reaches_Log_Topic();
+Incomplete_Pair_And_Bad_Value_Reach_Log_Topic();
+Power_Value_Spaces_And_Missing_Device_Reach_Log_Topic();
+Repeated_Refusal_Is_Sent_Once();
+Accepted_Command_Writes_No_Line();
+]]></ST>
+</Implementation>
+<Method Name="Focus_Offline_Reaches_Log_Topic" Id="{2b7d4c18-6e3a-4d95-8f21-c04a9b5e7d31}">
+<Declaration><![CDATA[// The case seen on MONET/N: focus to a parked telescope. The reason is on the log topic with level WARNING.
+METHOD PRIVATE Focus_Offline_Reaches_Log_Topic
+VAR_INPUT
+END_VAR
+]]></Declaration>
+<Implementation>
+<ST><![CDATA[TEST('Focus_Offline_Reaches_Log_Topic');
+IF NOT bFocus_Offline_Reaches_Log_Topic THEN
+	bFocus_Offline_Reaches_Log_Topic := TRUE;
+	fbFocusOff.Telescope := stub;
+	fbFocusOff.Focus := focus;
+	stub.fReadyState := 0.0;
+	fbFocusOff._handleMQTTMessage(sPayloadRcv := 'command focus=60');
+	fbFocusOff._DrainLog();
+	AssertEquals_INT(Expected := 1, Actual := fbFocusOff.nSent, Message := 'one line');
+	AssertTrue(FIND(fbFocusOff.sLastSent, 'level=WARNING') > 0, 'level WARNING');
+	AssertTrue(FIND(fbFocusOff.sLastSent, 'focus rejected: telescope not online') > 0, 'reason');
+	stub.fReadyState := 1.0;
+	TEST_FINISHED();
+END_IF
+]]></ST>
+</Implementation>
+</Method>
+<Method Name="Incomplete_Pair_And_Bad_Value_Reach_Log_Topic" Id="{9a3f6e02-1c84-4b7a-a5d9-3e60f8c21b47}">
+<Declaration><![CDATA[// track without coordinates and a value outside its range: one line each.
+METHOD PRIVATE Incomplete_Pair_And_Bad_Value_Reach_Log_Topic
+VAR_INPUT
+END_VAR
+]]></Declaration>
+<Implementation>
+<ST><![CDATA[TEST('Incomplete_Pair_And_Bad_Value_Reach_Log_Topic');
+IF NOT bIncomplete_Pair_And_Bad_Value_Reach_Log_Topic THEN
+	bIncomplete_Pair_And_Bad_Value_Reach_Log_Topic := TRUE;
+	fbPair.Telescope := stub;
+	fbPair._handleMQTTMessage(sPayloadRcv := 'command track=1');
+	fbPair._DrainLog();
+	AssertEquals_INT(Expected := 1, Actual := fbPair.nSent, Message := 'track: one line');
+	AssertTrue(FIND(fbPair.sLastSent, 'track refused: rightascension/declination incomplete') > 0, 'track reason');
+	fbPair._handleMQTTMessage(sPayloadRcv := 'command declination=200');
+	fbPair._DrainLog();
+	AssertEquals_INT(Expected := 2, Actual := fbPair.nSent, Message := 'declination: one line');
+	AssertTrue(FIND(fbPair.sLastSent, 'rejected: not a number or out of range: declination=200') > 0, 'value reason');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+</Implementation>
+</Method>
+<Method Name="Power_Value_Spaces_And_Missing_Device_Reach_Log_Topic" Id="{d58c1f7a-042e-49b3-9c6d-7a1e83b4f025}">
+<Declaration><![CDATA[// Unknown power value, space-separated fields (one line, not one per pass) and dome_open without dome or roof.
+METHOD PRIVATE Power_Value_Spaces_And_Missing_Device_Reach_Log_Topic
+VAR_INPUT
+END_VAR
+]]></Declaration>
+<Implementation>
+<ST><![CDATA[TEST('Power_Value_Spaces_And_Missing_Device_Reach_Log_Topic');
+IF NOT bPower_Value_Spaces_And_Missing_Device_Reach_Log_Topic THEN
+	bPower_Value_Spaces_And_Missing_Device_Reach_Log_Topic := TRUE;
+	fbMisc.Telescope := stub;
+	fbMisc._handleMQTTMessage(sPayloadRcv := 'command power=7');
+	fbMisc._DrainLog();
+	AssertEquals_INT(Expected := 1, Actual := fbMisc.nSent, Message := 'power: one line');
+	AssertTrue(FIND(fbMisc.sLastSent, 'power refused: unrecognized value') > 0, 'power reason');
+	fbMisc._handleMQTTMessage(sPayloadRcv := 'command azimuth=10 elevation=20');
+	fbMisc._DrainLog();
+	AssertEquals_INT(Expected := 2, Actual := fbMisc.nSent, Message := 'spaces: one line');
+	AssertTrue(FIND(fbMisc.sLastSent, 'separated by commas') > 0, 'spaces reason');
+	fbMisc._handleMQTTMessage(sPayloadRcv := 'command dome_open=1');
+	fbMisc._DrainLog();
+	AssertEquals_INT(Expected := 3, Actual := fbMisc.nSent, Message := 'dome_open: one line');
+	AssertTrue(FIND(fbMisc.sLastSent, 'dome_open refused: no dome or roof') > 0, 'dome reason');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+</Implementation>
+</Method>
+<Method Name="Repeated_Refusal_Is_Sent_Once" Id="{4e90b3d6-a217-4c58-b8f4-16d05c9a2e73}">
+<Declaration><![CDATA[// A repeated command does not flood the log topic; another refusal passes, and the next line after the window counts.
+METHOD PRIVATE Repeated_Refusal_Is_Sent_Once
+VAR_INPUT
+END_VAR
+]]></Declaration>
+<Implementation>
+<ST><![CDATA[TEST('Repeated_Refusal_Is_Sent_Once');
+IF NOT bRepeated_Refusal_Is_Sent_Once THEN
+	bRepeated_Refusal_Is_Sent_Once := TRUE;
+	fbRepeat.Telescope := stub;
+	fbRepeat.tRefusalRepeat := T#1H;
+	fbRepeat._handleMQTTMessage(sPayloadRcv := 'command power=7');
+	fbRepeat._handleMQTTMessage(sPayloadRcv := 'command power=7');
+	fbRepeat._handleMQTTMessage(sPayloadRcv := 'command power=7');
+	fbRepeat._DrainLog();
+	AssertEquals_INT(Expected := 1, Actual := fbRepeat.nSent, Message := 'three times the same: one line');
+	AssertEquals_UDINT(Expected := 2, Actual := fbRepeat.refusalsSuppressed, Message := 'suppressed');
+	fbRepeat._handleMQTTMessage(sPayloadRcv := 'command power=8');
+	fbRepeat._DrainLog();
+	AssertEquals_INT(Expected := 2, Actual := fbRepeat.nSent, Message := 'a different one is sent');
+	fbRepeat.tRefusalRepeat := T#0S;
+	fbRepeat._handleMQTTMessage(sPayloadRcv := 'command power=7');
+	fbRepeat._DrainLog();
+	AssertEquals_INT(Expected := 3, Actual := fbRepeat.nSent, Message := 'after the window it is sent again');
+	AssertTrue(FIND(fbRepeat.sLastSent, '(2 repeats not shown)') > 0, 'with the count');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+</Implementation>
+</Method>
+<Method Name="Accepted_Command_Writes_No_Line" Id="{f1a62c9d-7b35-4e08-93ac-5d24e7801b6f}">
+<Declaration><![CDATA[// Nothing on the log topic for a command that is carried out.
+METHOD PRIVATE Accepted_Command_Writes_No_Line
+VAR_INPUT
+END_VAR
+]]></Declaration>
+<Implementation>
+<ST><![CDATA[TEST('Accepted_Command_Writes_No_Line');
+IF NOT bAccepted_Command_Writes_No_Line THEN
+	bAccepted_Command_Writes_No_Line := TRUE;
+	fbOk.Telescope := stub;
+	fbOk.Focus := focus;
+	stub.fReadyState := 1.0;
+	fbOk._handleMQTTMessage(sPayloadRcv := 'command rightascension=10.5,declination=20.5,track=1');
+	fbOk._handleMQTTMessage(sPayloadRcv := 'command focus=20');
+	fbOk._DrainLog();
+	AssertEquals_INT(Expected := 0, Actual := fbOk.nSent, Message := 'no line');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+</Implementation>
+</Method>
+</POU>
+</TcPlcObject>
