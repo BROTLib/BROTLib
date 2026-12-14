@@ -25,6 +25,7 @@ Capability_Flags_Are_Respected();
 Home_And_Enable_Reach_The_Axis();
 One_Request_Per_Group_Until_Executed();
 MoveFocus_Is_Limited_By_The_Focus_Travel();
+MoveFocus_Is_Stopped_By_Pendant_And_Remote();
 Status_Reports_Cabinet_Heartbeat_And_Blockers();
 Duplicate_Axis_Roles_Are_A_Config_Error();
 TelescopeName_Is_Published_Empty_And_Truncated();
@@ -463,6 +464,48 @@ AssertTrue(Condition := fbHmi.EnableAxis(1, TRUE) = BROTLib.E_HmiResult.queued, 
 AssertTrue(Condition := fbHmi.HomeAxis(1) = BROTLib.E_HmiResult.rejected_busy, Message := 'second of the same axis group is busy');
 fbHmi();
 AssertTrue(Condition := fbHmi.HomeAxis(1) = BROTLib.E_HmiResult.queued, Message := 'free again after the cycle');
+TEST_FINISHED();
+]]></ST>
+</Implementation>
+</Method>
+<Method Name="MoveFocus_Is_Stopped_By_Pendant_And_Remote" Id="{9bb53177-a560-4800-92fa-73ad4e2257b9}">
+<Declaration><![CDATA[// A running MoveFocus is stopped once when the pendant takes over or the switch goes to Remote (#194).
+METHOD PRIVATE MoveFocus_Is_Stopped_By_Pendant_And_Remote
+VAR
+	fbHmi		: BROTLib.FB_HmiGateway;
+	cabinet		: FB_CabinetStub;
+	focus		: FB_FocusStub(comm := 0);
+	eRes		: BROTLib.E_HmiResult;
+END_VAR
+]]></Declaration>
+<Implementation>
+<ST><![CDATA[TEST('MoveFocus_Is_Stopped_By_Pendant_And_Remote');
+cabinet.eMode := BROTLib.E_ControlMode.local;
+focus.fMinPosition := 0.0;
+focus.fMaxPosition := 100.0;
+fbHmi.ipCabinet := cabinet;
+fbHmi.ipFocus := focus;
+fbHmi();
+cabinet.bPendantActive := TRUE;
+fbHmi();
+AssertTrue(Condition := focus.nStop = 0, Message := 'no HMI focus move: the focus is left alone');
+cabinet.bPendantActive := FALSE;
+fbHmi();
+eRes := fbHmi.MoveFocus(50.0);
+fbHmi();
+AssertTrue(Condition := focus.nStop = 0, Message := 'not stopped while motion is allowed');
+cabinet.bPendantActive := TRUE;
+fbHmi();
+fbHmi();
+AssertTrue(Condition := focus.nStop = 1, Message := 'stopped once by the pendant');
+cabinet.bPendantActive := FALSE;
+fbHmi();
+eRes := fbHmi.MoveFocus(60.0);
+fbHmi();
+cabinet.eMode := BROTLib.E_ControlMode.remote;
+fbHmi();
+fbHmi();
+AssertTrue(Condition := focus.nStop = 2, Message := 'stopped once at Remote');
 TEST_FINISHED();
 ]]></ST>
 </Implementation>
