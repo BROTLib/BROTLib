@@ -68,6 +68,9 @@ VAR
 	// MoveAxisTo (section 5.4.1)
 	aMove				: ARRAY[1..GVL_Hmi.MAX_AXES] OF ST_HmiMove;
 	aTonMove			: ARRAY[1..GVL_Hmi.MAX_AXES] OF TON;
+	// MoveFocus: the focus has no HMI move state, only that one was sent and may still run (#194)
+	bFocusMove			: BOOL;
+	tonFocusIdle		: TON;					// the focus not busy for this long: the move is over
 	stEmptyAxis			: ST_HmiAxisStatus;
 END_VAR
 ]]></Declaration>
@@ -993,6 +996,7 @@ E_HmiCommand.stop:
 	END_IF
 	IF ipFocus <> 0 THEN
 		ipFocus.Stop();
+		bFocusMove := FALSE;
 	END_IF
 	_ReleaseJog();
 	FOR i := 1 TO nAxes DO
@@ -1034,6 +1038,8 @@ E_HmiCommand.move_axis_to:
 E_HmiCommand.move_focus:
 	IF ipFocus <> 0 THEN
 		ipFocus.Position := stReq.fA;
+		bFocusMove := TRUE;
+		tonFocusIdle(IN := FALSE);	// each move is watched from its own start
 		bOk := TRUE;
 	END_IF
 E_HmiCommand.covers_open:
@@ -1231,6 +1237,17 @@ END_VAR
 <ST><![CDATA[// Follows the HMI MoveAxisTo moves (5.4.1): restores the velocity once the axis reports the move started, ends when it is over,
 // stops it once when the switch goes to Remote, the pendant takes over, or E-stop / safety error.
 bStopNow := NOT bMotionAllowed OR bEstop OR bSafetyError;
+// #194: a MoveFocus is stopped once on the same conditions. It counts as over after 10 s without Busy (a focus may take a
+// moment to report Busy, it unlocks its drive first), so that a later switch to Remote does not stop an automatic focus.
+IF bFocusMove AND ipFocus <> 0 THEN
+	tonFocusIdle(IN := NOT ipFocus.Busy, PT := T#10S);
+	IF bStopNow THEN
+		ipFocus.Stop();
+		bFocusMove := FALSE;
+	ELSIF tonFocusIdle.Q THEN
+		bFocusMove := FALSE;
+	END_IF
+END_IF
 FOR i := 1 TO nAxes DO
 	IF aMove[i].nState = 0 THEN
 		aTonMove[i](IN := FALSE, PT := T#1S);
