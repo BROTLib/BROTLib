@@ -1,11 +1,12 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
-  <POU Name="FB_LocalPowerOnStub" Id="{9e2f8ad8-a31c-4f15-a47b-e829f9382bfa}" SpecialFunc="None">
-    <Declaration><![CDATA[// I_LocalPowerOn for the gateway tests.
-FUNCTION_BLOCK FB_LocalPowerOnStub IMPLEMENTS BROTLib.I_LocalPowerOn
+  <POU Name="FB_LocalOperationStub" Id="{9e2f8ad8-a31c-4f15-a47b-e829f9382bfa}" SpecialFunc="None">
+    <Declaration><![CDATA[// I_LocalOperation for the gateway tests.
+FUNCTION_BLOCK FB_LocalOperationStub IMPLEMENTS BROTLib.I_LocalOperation
 VAR
 	bActive		: BOOL;
 	nRequests	: UINT;
+	eLast		: BROTLib.E_LocalOperation;
 END_VAR
 ]]></Declaration>
     <Implementation>
@@ -13,9 +14,13 @@ END_VAR
     </Implementation>
     <Method Name="Request" Id="{193bfe4a-6411-4be5-8f04-b3498ccecdec}">
       <Declaration><![CDATA[METHOD Request : BOOL
+VAR_INPUT
+	eKind	: BROTLib.E_LocalOperation;
+END_VAR
 ]]></Declaration>
       <Implementation>
         <ST><![CDATA[nRequests := nRequests + 1;
+eLast := eKind;
 Request := TRUE;
 ]]></ST>
       </Implementation>
@@ -48,11 +53,20 @@ Request := TRUE;
       </Get>
     </Property>
     <Property Name="Block" Id="{b325de56-e31d-485b-99d5-3e7a1855e878}">
-      <Declaration><![CDATA[PROPERTY Block : BROTLib.E_LocalPowerOnBlock]]></Declaration>
+      <Declaration><![CDATA[PROPERTY Block : BROTLib.E_LocalOperationBlock]]></Declaration>
       <Get Name="Get" Id="{e49a5473-a898-435b-bf1a-d75ab5835a90}">
         <Declaration><![CDATA[]]></Declaration>
         <Implementation>
-          <ST><![CDATA[Block := BROTLib.E_LocalPowerOnBlock.none;]]></ST>
+          <ST><![CDATA[Block := BROTLib.E_LocalOperationBlock.none;]]></ST>
+        </Implementation>
+      </Get>
+    </Property>
+    <Property Name="Kind" Id="{4d7a2c19-90b3-4f56-8e21-a1c5d0b7f368}">
+      <Declaration><![CDATA[PROPERTY Kind : BROTLib.E_LocalOperation]]></Declaration>
+      <Get Name="Get" Id="{b0e5c7d2-3a14-49f8-9c6b-7d2e1a58f093}">
+        <Declaration><![CDATA[]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[Kind := eLast;]]></ST>
         </Implementation>
       </Get>
     </Property>

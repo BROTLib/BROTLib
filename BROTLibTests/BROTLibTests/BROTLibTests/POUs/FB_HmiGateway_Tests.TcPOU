@@ -32,33 +32,66 @@ Status_Reports_Cabinet_Heartbeat_And_Blockers();
 Duplicate_Axis_Roles_Are_A_Config_Error();
 TelescopeName_Is_Published_Empty_And_Truncated();
 LocalPowerOn_Is_Requested_And_Blocks_Motion();
+LocalPark_Is_Requested_And_Blocks_Motion();
 ]]></ST>
 </Implementation>
 <Method Name="LocalPowerOn_Is_Requested_And_Blocks_Motion" Id="{fa9f9ffb-987e-48ad-86b0-c49da6c71e99}">
-      <Declaration><![CDATA[// LocalPowerOn: absent without I_LocalPowerOn, forwarded on Local; while it is active every motion RPC but stop is busy.
+      <Declaration><![CDATA[// LocalPowerOn: absent without I_LocalOperation, forwarded on Local; while it is active every motion RPC but stop is busy.
 METHOD PRIVATE LocalPowerOn_Is_Requested_And_Blocks_Motion
 VAR
 	fbHmi		: BROTLib.FB_HmiGateway;
 	cabinet		: FB_CabinetStub;
 	axis		: FB_AxisStub(comm := 0);
-	local		: FB_LocalPowerOnStub;
+	local		: FB_LocalOperationStub;
 END_VAR
 ]]></Declaration>
       <Implementation>
         <ST><![CDATA[TEST('LocalPowerOn_Is_Requested_And_Blocks_Motion');
 Wire(fbHmi, cabinet, axis);
 AssertTrue(Condition := fbHmi.LocalPowerOn() = BROTLib.E_HmiResult.rejected_absent, Message := 'absent when not wired');
-fbHmi.ipLocalPowerOn := local;
+fbHmi.ipLocalOperation := local;
 fbHmi();
 AssertTrue(Condition := fbHmi.LocalPowerOn() = BROTLib.E_HmiResult.queued, Message := 'queued on Local');
 fbHmi();
 AssertEquals_UINT(Expected := 1, Actual := local.nRequests, Message := 'forwarded once');
+AssertTrue(Condition := local.eLast = BROTLib.E_LocalOperation.power_on, Message := 'as a power-on');
 local.SetActive(TRUE);
 fbHmi();
 AssertTrue(Condition := fbHmi.HomeAxis(1) = BROTLib.E_HmiResult.rejected_busy, Message := 'axis command busy');
 AssertTrue(Condition := fbHmi.LocalPowerOn() = BROTLib.E_HmiResult.rejected_busy, Message := 'second request busy');
 AssertFalse(Condition := fbHmi.stStatus.bHmiMotionAllowed, Message := 'motion widgets disabled');
 AssertTrue(Condition := fbHmi.stStatus.bLocalPowerOnActive, Message := 'status published');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+<Method Name="LocalPark_Is_Requested_And_Blocks_Motion" Id="{5b8e3a76-14c2-4f09-a3d7-9c6e0b1f2d84}">
+      <Declaration><![CDATA[// LocalPark: absent without I_LocalOperation, forwarded as a park on Local; the status names the operation; while it is active
+// every motion RPC but stop is busy.
+METHOD PRIVATE LocalPark_Is_Requested_And_Blocks_Motion
+VAR
+	fbHmi		: BROTLib.FB_HmiGateway;
+	cabinet		: FB_CabinetStub;
+	axis		: FB_AxisStub(comm := 0);
+	local		: FB_LocalOperationStub;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('LocalPark_Is_Requested_And_Blocks_Motion');
+Wire(fbHmi, cabinet, axis);
+AssertTrue(Condition := fbHmi.LocalPark() = BROTLib.E_HmiResult.rejected_absent, Message := 'absent when not wired');
+fbHmi.ipLocalOperation := local;
+fbHmi();
+AssertTrue(Condition := fbHmi.LocalPark() = BROTLib.E_HmiResult.queued, Message := 'queued on Local');
+fbHmi();
+AssertEquals_UINT(Expected := 1, Actual := local.nRequests, Message := 'forwarded once');
+AssertTrue(Condition := local.eLast = BROTLib.E_LocalOperation.park, Message := 'as a park');
+local.SetActive(TRUE);
+fbHmi();
+AssertTrue(Condition := fbHmi.HomeAxis(1) = BROTLib.E_HmiResult.rejected_busy, Message := 'axis command busy');
+AssertTrue(Condition := fbHmi.LocalPark() = BROTLib.E_HmiResult.rejected_busy, Message := 'second request busy');
+AssertFalse(Condition := fbHmi.stStatus.bHmiMotionAllowed, Message := 'motion widgets disabled');
+AssertTrue(Condition := fbHmi.stStatus.bLocalPowerOn AND fbHmi.stStatus.bLocalPowerOnActive, Message := 'status published');
 TEST_FINISHED();
 ]]></ST>
       </Implementation>

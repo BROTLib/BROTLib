@@ -67,7 +67,7 @@
     <Compile Include="POUs\FB_AxisStub.TcPOU">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="POUs\FB_LocalPowerOnStub.TcPOU">
+    <Compile Include="POUs\FB_LocalOperationStub.TcPOU">
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="POUs\FB_HmiGateway_Tests.TcPOU">
