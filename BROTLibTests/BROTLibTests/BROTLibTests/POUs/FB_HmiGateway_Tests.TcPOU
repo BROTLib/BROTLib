@@ -48,6 +48,7 @@ END_VAR
 ]]></Declaration>
       <Implementation>
         <ST><![CDATA[TEST('LocalPowerOn_Is_Requested_And_Blocks_Motion');
+cabinet.eMode := BROTLib.E_ControlMode.local;
 Wire(fbHmi, cabinet, axis);
 AssertTrue(Condition := fbHmi.LocalPowerOn() = BROTLib.E_HmiResult.rejected_absent, Message := 'absent when not wired');
 fbHmi.ipLocalOperation := local;
@@ -79,6 +80,7 @@ END_VAR
 ]]></Declaration>
       <Implementation>
         <ST><![CDATA[TEST('LocalPark_Is_Requested_And_Blocks_Motion');
+cabinet.eMode := BROTLib.E_ControlMode.local;
 Wire(fbHmi, cabinet, axis);
 AssertTrue(Condition := fbHmi.LocalPark() = BROTLib.E_HmiResult.rejected_absent, Message := 'absent when not wired');
 fbHmi.ipLocalOperation := local;
