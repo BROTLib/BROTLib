@@ -1259,7 +1259,12 @@ FOR i := 1 TO nAxes DO
 			_RestoreVelocity(nAxis := i);
 			aMove[i].nState := 3;
 		ELSIF aTonMove[i].Q THEN
-			// not started within 1 s (the axis refused it): the move is over
+			// not started within 1 s (the axis refused it): the move is over. If it still waits (e.g. for the end of a long stop) it is
+			// dropped (#199): it would start later at the restored velocity, and no stop of the gateway would reach it.
+			IF aipAxis[i].MoveAxis THEN
+				aipAxis[i].MoveAxis := FALSE;
+				ADSLOGSTR( ADSLOG_MSGTYPE_WARN OR ADSLOG_MSGTYPE_LOG, 'HMI move %s dropped: it did not start within 1 s', aInfo[i].sName);
+			END_IF
 			_RestoreVelocity(nAxis := i);
 			aMove[i].nState := 0;
 		END_IF

@@ -93,6 +93,7 @@ END_VAR
 <Implementation>
 <ST><![CDATA[IF StopAxis AND NOT bStopAxisLevel THEN
 	nStopAxisEdges := nStopAxisEdges + 1;
+	bMoveAxisLevel := FALSE;	// a stop ends the move request, like the axis blocks (HalfBROT#188)
 END_IF
 bStopAxisLevel := StopAxis;]]></ST>
 </Implementation>
