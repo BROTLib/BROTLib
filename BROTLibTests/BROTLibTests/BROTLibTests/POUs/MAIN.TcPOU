@@ -51,6 +51,7 @@ VAR
 	fbMqttRefusalTests	: FB_Comm_MQTT_Refusal_Tests;
 	fbHmiGatewayTests		: FB_HmiGateway_Tests;
 	fbMqttVerbIsMotionTests	: F_MqttVerbIsMotion_Tests;
+	fbEcSlaveStateTests	: FB_EcSlaveStateMonitor_Tests;
 END_VAR
 ]]></Declaration>
     <Implementation>

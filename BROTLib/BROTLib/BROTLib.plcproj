@@ -25,6 +25,12 @@
     <GlobalVersionStructureIncluded>false</GlobalVersionStructureIncluded>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="POUs\EtherCAT\F_EcStateText.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="POUs\EtherCAT\FB_EcSlaveStateMonitor.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="Telescope\FB_StopTransaction.TcPOU">
       <SubType>Code</SubType>
     </Compile>
@@ -421,6 +427,7 @@
     <Folder Include="POUs\Pointing" />
     <Folder Include="POUs\Hmi" />
     <Folder Include="VISUs" />
+    <Folder Include="POUs\EtherCAT" />
     <Folder Include="POUs" />
   </ItemGroup>
   <ItemGroup>
