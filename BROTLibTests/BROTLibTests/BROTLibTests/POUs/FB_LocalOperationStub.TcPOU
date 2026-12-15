@@ -1,0 +1,85 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="FB_LocalOperationStub" Id="{9e2f8ad8-a31c-4f15-a47b-e829f9382bfa}" SpecialFunc="None">
+    <Declaration><![CDATA[// I_LocalOperation for the gateway tests.
+FUNCTION_BLOCK FB_LocalOperationStub IMPLEMENTS BROTLib.I_LocalOperation
+VAR
+	bActive		: BOOL;
+	nRequests	: UINT;
+	eLast		: BROTLib.E_LocalOperation;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[]]></ST>
+    </Implementation>
+    <Method Name="Request" Id="{193bfe4a-6411-4be5-8f04-b3498ccecdec}">
+      <Declaration><![CDATA[METHOD Request : BOOL
+VAR_INPUT
+	eKind	: BROTLib.E_LocalOperation;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[nRequests := nRequests + 1;
+eLast := eKind;
+Request := TRUE;
+]]></ST>
+      </Implementation>
+    </Method>
+    <Property Name="Active" Id="{7cae096d-9ea3-4936-8ed0-ab2788495a94}">
+      <Declaration><![CDATA[PROPERTY Active : BOOL]]></Declaration>
+      <Get Name="Get" Id="{72dd026e-584d-4013-93cc-a4e77cf3f426}">
+        <Declaration><![CDATA[]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[Active := bActive;]]></ST>
+        </Implementation>
+      </Get>
+    </Property>
+    <Property Name="Armed" Id="{393d4e88-2c6b-4102-9aa4-f486981d48af}">
+      <Declaration><![CDATA[PROPERTY Armed : BOOL]]></Declaration>
+      <Get Name="Get" Id="{aea1f04d-905d-489a-b612-b6552dd2506e}">
+        <Declaration><![CDATA[]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[Armed := FALSE;]]></ST>
+        </Implementation>
+      </Get>
+    </Property>
+    <Property Name="Available" Id="{65f92464-4af2-471b-a8c5-6290a1f840ec}">
+      <Declaration><![CDATA[PROPERTY Available : BOOL]]></Declaration>
+      <Get Name="Get" Id="{782004c4-ffda-4e1d-bd54-f202c5276674}">
+        <Declaration><![CDATA[]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[Available := NOT bActive;]]></ST>
+        </Implementation>
+      </Get>
+    </Property>
+    <Property Name="Block" Id="{b325de56-e31d-485b-99d5-3e7a1855e878}">
+      <Declaration><![CDATA[PROPERTY Block : BROTLib.E_LocalOperationBlock]]></Declaration>
+      <Get Name="Get" Id="{e49a5473-a898-435b-bf1a-d75ab5835a90}">
+        <Declaration><![CDATA[]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[Block := BROTLib.E_LocalOperationBlock.none;]]></ST>
+        </Implementation>
+      </Get>
+    </Property>
+    <Property Name="Kind" Id="{4d7a2c19-90b3-4f56-8e21-a1c5d0b7f368}">
+      <Declaration><![CDATA[PROPERTY Kind : BROTLib.E_LocalOperation]]></Declaration>
+      <Get Name="Get" Id="{b0e5c7d2-3a14-49f8-9c6b-7d2e1a58f093}">
+        <Declaration><![CDATA[]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[Kind := eLast;]]></ST>
+        </Implementation>
+      </Get>
+    </Property>
+    <Method Name="SetActive" Id="{6ec7438f-a405-4c29-b4e3-c6a018bea226}">
+      <Declaration><![CDATA[METHOD SetActive
+VAR_INPUT
+	bValue	: BOOL;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[bActive := bValue;
+]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

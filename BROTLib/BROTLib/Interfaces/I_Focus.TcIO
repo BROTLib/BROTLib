@@ -16,6 +16,19 @@ PROPERTY MaxPosition : LREAL]]></Declaration>
         <Declaration><![CDATA[]]></Declaration>
       </Get>
     </Property>
+    <Property Name="HomeBlock" Id="{b3a5e1d4-6f0c-4c9a-8f51-2d7c9e4a1b60}">
+      <Declaration><![CDATA[// Why ManualHome would be refused right now, none if it would be accepted. No side effect: the HMI gateway asks it to
+// answer a Home request at once with a reason, before the request is queued.
+PROPERTY HomeBlock : E_FocusHomeBlock]]></Declaration>
+      <Get Name="Get" Id="{0c6d2f7a-91b8-4e53-a3d0-5f8e1b2c7a94}">
+        <Declaration><![CDATA[]]></Declaration>
+      </Get>
+    </Property>
+    <Method Name="ManualHome" Id="{7d4e9a12-35c6-4b08-9e1f-a62b8c3d5f07}">
+      <Declaration><![CDATA[// Request a homing run on the cam (the focus is homed again whether it is calibrated or not). The run is started by the
+// focus block in its next cycle. Returns FALSE and does nothing when HomeBlock is not none.
+METHOD ManualHome : BOOL]]></Declaration>
+    </Method>
     <Method Name="Stop" Id="{123cac1a-d88e-412b-9854-f8c09d4f3b0b}">
       <Declaration><![CDATA[// Stop a running focus move (MC_Stop) and hold the position reached: the target becomes the actual position at
 // StopDone, so the automatic positioning does not restart the move. A new Position afterwards moves again.

@@ -1,0 +1,21 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <DUT Name="E_LocalOperationBlock" Id="{25c3db5f-6573-4224-8801-c537285693c4}">
+    <Declaration><![CDATA[// Why a local operation (I_LocalOperation: power-on, park) cannot be requested or goes on. Values are only ever appended.
+{attribute 'qualified_only'}
+{attribute 'strict'}
+TYPE E_LocalOperationBlock :
+(
+	none := 0,
+	not_local,		// the cabinet switch is on Remote
+	estop,
+	safety_error,
+	main_power,
+	pendant,		// the pendant enable key is on
+	brake_key,		// the brake-clear key is off
+	park_pending	// a park is requested or running
+);
+END_TYPE
+]]></Declaration>
+  </DUT>
+</TcPlcObject>

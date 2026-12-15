@@ -122,6 +122,8 @@ VAR
 	HomeStopped:	BOOL;			// Stop() ran while a homing was active (HalfBROT#114)
 	HomeStopAbort:	BOOL;			// MC_Home answered that stop with its "error during referencing": an abort, not an error
 	StopCommand:	FB_AxisCommand;	// Stop(), idempotent (#93)
+	bHoldForStop:	BOOL;	// power kept for a running stop, see Axis_Power (BROTLib#194)
+	tonStopHold:	TON;
 	HomeReference:	LREAL;			// reference position of the last Home() (#62)
 	SetpointEnableFailed:	BOOL;	// setpoint enable failed; no retry until Reset or the end of the track request (#9)
 	Axis_SetpointDisable:	MC_ExtSetPointGenDisable;
@@ -150,9 +152,14 @@ Axis_Status(Enable := TRUE,
 			Axis := AxisRef);
 
 // Enable the axis (power signal or manual enable)
+// a drive that is stopping keeps its power until the MC_Stop is done, also when Enable drops meanwhile (the pendant releasing
+// the axis while the HMI move is stopped, BROTLib#194): a drive switched off mid-stop is an NC error (0x4260). Never powers
+// a drive that is off, and not for longer than 5 s, so a stop that never ends does not keep it on.
+bHoldForStop := NOT Enable AND Ready AND (StopCommand.Execute OR StopCommand.Pending) AND NOT Axis_Stop.Error;
+tonStopHold(IN := bHoldForStop, PT := T#5S);
 Axis_Power(
 	Axis := AxisRef,
-	Enable := Enable,
+	Enable := Enable OR (bHoldForStop AND NOT tonStopHold.Q),
 	Enable_Positive := Enable_Positive,
 	Enable_Negative := Enable_Negative,
 	Override := 100.0,

@@ -1,0 +1,45 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="FB_EcSlaveStateMonitor" Id="{45ed7402-49b0-42ed-ac3d-89120deb2da4}" SpecialFunc="None">
+    <Declaration><![CDATA[// Watches the EtherCAT state of one slave (a servo drive) from its InfoData "State" word, which the application links.
+// Read only: it requests nothing from the master. A drive that is not in OP cannot be enabled by the NC (4466/4655),
+// so a power-on is refused on bNotInOp (at once); the log line waits for tReportDelay (bNotInOpReported), because a
+// drive needs some seconds to reach OP after a TwinCAT start. bEnable FALSE (the default): InfoData is not linked,
+// nothing is watched and bInOp stays TRUE, so an application without the link behaves as before. With bEnable TRUE a
+// state of 0 counts as not in OP.
+FUNCTION_BLOCK FB_EcSlaveStateMonitor
+VAR_INPUT
+	bEnable			: BOOL;				// TRUE: nState is linked and watched
+	nState			: UINT;				// InfoData^State of the slave
+	tReportDelay	: TIME := T#45S;	// not in OP for this long = bNotInOpReported
+	tOpSettle		: TIME := T#2S;		// OP must hold this long to count as bReachedOp
+END_VAR
+VAR_OUTPUT
+	bInOp				: BOOL := TRUE;	// NOT bEnable, or OP with no error flag
+	bNotInOp			: BOOL;			// level, no delay
+	bNotInOpReported	: BOOL;			// bNotInOp for tReportDelay
+	bReachedOp			: BOOL;			// in OP for tOpSettle at least once since the PLC start, never cleared
+	sStateText			: STRING(48);	// F_EcStateText(nState)
+END_VAR
+VAR
+	tonReport		: TON;
+	tonSettle		: TON;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[bInOp := NOT bEnable OR (UINT_TO_WORD(nState) AND 16#00FF) = 16#0008;
+bNotInOp := NOT bInOp;
+
+tonReport(IN := bNotInOp, PT := tReportDelay);
+bNotInOpReported := tonReport.Q;
+
+tonSettle(IN := bEnable AND bInOp, PT := tOpSettle);
+IF tonSettle.Q THEN
+	bReachedOp := TRUE;
+END_IF
+
+sStateText := F_EcStateText(nState);
+]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

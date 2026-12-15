@@ -1,0 +1,61 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="F_EcStateText" Id="{c3d8386b-1efa-42db-8967-5439b7726cab}" SpecialFunc="None">
+    <Declaration><![CDATA[// Readable text of the InfoData "State" word of an EtherCAT slave, e.g. '0x0012 PREOP, error'. Low nibble: 1 INIT,
+// 2 PREOP, 3 BOOT, 4 SAFEOP, 8 OP; 16#0010 error flag, 16#0020 wrong vendor/product, 16#0040 initialization error,
+// 16#0080 disabled, 16#0100 not present, 16#0200/0400/0800 link error. 0 = no state, e.g. InfoData not linked.
+FUNCTION F_EcStateText : STRING(48)
+VAR_INPUT
+	nState	: UINT;		// InfoData^State
+END_VAR
+VAR
+	nWord	: WORD;
+	nDigit	: INT;
+	sHex	: STRING(4);
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[nWord := UINT_TO_WORD(nState);
+sHex := '';
+FOR nDigit := 0 TO 3 DO
+	sHex := CONCAT(sHex, MID('0123456789ABCDEF', 1, WORD_TO_INT(SHR(nWord, 12 - 4 * nDigit) AND 16#000F) + 1));
+END_FOR
+F_EcStateText := CONCAT('0x', sHex);
+
+IF nState = 0 THEN
+	F_EcStateText := CONCAT(F_EcStateText, ' no state (InfoData linked?)');
+	RETURN;
+END_IF
+
+CASE WORD_TO_INT(nWord AND 16#000F) OF
+	1:	F_EcStateText := CONCAT(F_EcStateText, ' INIT');
+	2:	F_EcStateText := CONCAT(F_EcStateText, ' PREOP');
+	3:	F_EcStateText := CONCAT(F_EcStateText, ' BOOT');
+	4:	F_EcStateText := CONCAT(F_EcStateText, ' SAFEOP');
+	8:	F_EcStateText := CONCAT(F_EcStateText, ' OP');
+ELSE
+	F_EcStateText := CONCAT(F_EcStateText, ' state ?');
+END_CASE
+
+IF (nWord AND 16#0010) <> 0 THEN
+	F_EcStateText := CONCAT(F_EcStateText, ', error');
+END_IF
+IF (nWord AND 16#0020) <> 0 THEN
+	F_EcStateText := CONCAT(F_EcStateText, ', wrong device');
+END_IF
+IF (nWord AND 16#0040) <> 0 THEN
+	F_EcStateText := CONCAT(F_EcStateText, ', init error');
+END_IF
+IF (nWord AND 16#0080) <> 0 THEN
+	F_EcStateText := CONCAT(F_EcStateText, ', disabled');
+END_IF
+IF (nWord AND 16#0100) <> 0 THEN
+	F_EcStateText := CONCAT(F_EcStateText, ', not present');
+END_IF
+IF (nWord AND 16#0E00) <> 0 THEN
+	F_EcStateText := CONCAT(F_EcStateText, ', link error');
+END_IF
+]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

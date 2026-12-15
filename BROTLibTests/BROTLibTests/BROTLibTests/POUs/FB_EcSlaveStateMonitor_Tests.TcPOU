@@ -1,0 +1,116 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="FB_EcSlaveStateMonitor_Tests" Id="{bf539be8-13b7-4229-95f1-539265073ea1}" SpecialFunc="None">
+    <Declaration><![CDATA[// Tests for BROTLib.FB_EcSlaveStateMonitor and F_EcStateText (drive not in EtherCAT OP).
+FUNCTION_BLOCK FB_EcSlaveStateMonitor_Tests EXTENDS TcUnit.FB_TestSuite
+VAR
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[State_Texts();
+Disabled_Reports_Nothing();
+Error_Flag_Or_Wrong_State_Is_Not_In_Op();
+Report_Follows_The_Delay();
+Reached_Op_Stays_After_A_Later_Loss();
+]]></ST>
+    </Implementation>
+    <Method Name="State_Texts" Id="{73aefdc7-a3ca-4f87-82c1-ce96ea489ca0}">
+      <Declaration><![CDATA[METHOD PRIVATE State_Texts
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('State_Texts');
+AssertEquals_STRING(Expected := '0x0001 INIT', Actual := BROTLib.F_EcStateText(1), Message := 'INIT');
+AssertEquals_STRING(Expected := '0x0002 PREOP', Actual := BROTLib.F_EcStateText(2), Message := 'PREOP');
+AssertEquals_STRING(Expected := '0x0004 SAFEOP', Actual := BROTLib.F_EcStateText(4), Message := 'SAFEOP');
+AssertEquals_STRING(Expected := '0x0008 OP', Actual := BROTLib.F_EcStateText(8), Message := 'OP');
+AssertEquals_STRING(Expected := '0x0012 PREOP, error', Actual := BROTLib.F_EcStateText(16#0012), Message := 'the state of the incident');
+AssertEquals_STRING(Expected := '0x0100 state ?, not present', Actual := BROTLib.F_EcStateText(16#0100), Message := 'not present');
+AssertEquals_STRING(Expected := '0x0000 no state (InfoData linked?)', Actual := BROTLib.F_EcStateText(0), Message := 'nothing linked');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Disabled_Reports_Nothing" Id="{a5649274-ea9c-4aa8-8ec5-902f5f0b3b9b}">
+      <Declaration><![CDATA[METHOD PRIVATE Disabled_Reports_Nothing
+VAR
+	fb	: BROTLib.FB_EcSlaveStateMonitor;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Disabled_Reports_Nothing');
+fb(bEnable := FALSE, nState := 16#0012, tReportDelay := T#0S, tOpSettle := T#0S);
+fb(bEnable := FALSE, nState := 16#0012, tReportDelay := T#0S, tOpSettle := T#0S);
+AssertTrue(Condition := fb.bInOp, Message := 'not watched counts as in OP');
+AssertFalse(Condition := fb.bNotInOp, Message := 'no refusal');
+AssertFalse(Condition := fb.bNotInOpReported, Message := 'no report');
+AssertFalse(Condition := fb.bReachedOp, Message := 'never seen in OP');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Error_Flag_Or_Wrong_State_Is_Not_In_Op" Id="{477eba4e-b596-4e09-b6e5-ef0ab8a6522f}">
+      <Declaration><![CDATA[METHOD PRIVATE Error_Flag_Or_Wrong_State_Is_Not_In_Op
+VAR
+	fb	: BROTLib.FB_EcSlaveStateMonitor;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Error_Flag_Or_Wrong_State_Is_Not_In_Op');
+fb(bEnable := TRUE, nState := 16#0012);
+AssertTrue(Condition := fb.bNotInOp, Message := 'PREOP with error flag');
+AssertFalse(Condition := fb.bNotInOpReported, Message := 'the report waits for the delay');
+fb(bEnable := TRUE, nState := 16#0018);
+AssertTrue(Condition := fb.bNotInOp, Message := 'OP with error flag');
+fb(bEnable := TRUE, nState := 16#0004);
+AssertTrue(Condition := fb.bNotInOp, Message := 'SAFEOP');
+fb(bEnable := TRUE, nState := 0);
+AssertTrue(Condition := fb.bNotInOp, Message := 'no state while watched');
+fb(bEnable := TRUE, nState := 16#0008);
+AssertTrue(Condition := fb.bInOp, Message := 'OP');
+AssertFalse(Condition := fb.bNotInOp, Message := 'OP');
+AssertEquals_STRING(Expected := '0x0008 OP', Actual := fb.sStateText, Message := 'text');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Report_Follows_The_Delay" Id="{1121229f-db3b-4efc-9e3e-d3ef7c8f0ae1}">
+      <Declaration><![CDATA[METHOD PRIVATE Report_Follows_The_Delay
+VAR_INST
+	fb		: BROTLib.FB_EcSlaveStateMonitor;
+	nScans	: UINT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Report_Follows_The_Delay');
+fb(bEnable := TRUE, nState := 16#0012, tReportDelay := T#200MS);
+nScans := nScans + 1;
+IF nScans = 1 THEN
+	AssertFalse(Condition := fb.bNotInOpReported, Message := 'not in the first scan');
+END_IF
+IF fb.bNotInOpReported OR nScans > 5000 THEN
+	AssertTrue(Condition := fb.bNotInOpReported, Message := 'reported after the delay');
+	fb(bEnable := TRUE, nState := 16#0008, tReportDelay := T#200MS);
+	AssertFalse(Condition := fb.bNotInOpReported, Message := 'back in OP clears the report at once');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Reached_Op_Stays_After_A_Later_Loss" Id="{e2f1f219-121a-47c8-97e5-a96be5c3b685}">
+      <Declaration><![CDATA[METHOD PRIVATE Reached_Op_Stays_After_A_Later_Loss
+VAR
+	fb	: BROTLib.FB_EcSlaveStateMonitor;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Reached_Op_Stays_After_A_Later_Loss');
+fb(bEnable := TRUE, nState := 16#0008, tOpSettle := T#0S);
+AssertTrue(Condition := fb.bReachedOp, Message := 'seen in OP');
+fb(bEnable := TRUE, nState := 16#0004, tOpSettle := T#0S);
+AssertTrue(Condition := fb.bReachedOp, Message := 'kept after the drive left OP');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>
