@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <FileVersion>1.0.0.0</FileVersion>
@@ -19,12 +19,18 @@
     <Company>BROT</Company>
     <Released>false</Released>
     <Title>BROTLib</Title>
-    <ProjectVersion>0.30.0</ProjectVersion>
+    <ProjectVersion>0.36.0</ProjectVersion>
     <AllowChecksForLibrary>false</AllowChecksForLibrary>
     <POUsForPropertyAccessIncluded>false</POUsForPropertyAccessIncluded>
     <GlobalVersionStructureIncluded>false</GlobalVersionStructureIncluded>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="POUs\EtherCAT\F_EcStateText.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="POUs\EtherCAT\FB_EcSlaveStateMonitor.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="Telescope\FB_StopTransaction.TcPOU">
       <SubType>Code</SubType>
     </Compile>
@@ -79,6 +85,9 @@
     <Compile Include="Interfaces\I_SafetyDiagnostics.TcIO">
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="Interfaces\I_LocalOperation.TcIO">
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="Interfaces\I_TelescopeStatus.TcIO">
       <SubType>Code</SubType>
     </Compile>
@@ -131,6 +140,9 @@
     <Compile Include="POUs\Hmi\GVL_Hmi.TcGVL">
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="POUs\Hmi\E_FocusHomeBlock.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="POUs\Hmi\E_HmiResult.TcDUT">
       <SubType>Code</SubType>
     </Compile>
@@ -138,6 +150,12 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="POUs\Hmi\E_HmiAxisRole.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="POUs\Hmi\E_LocalOperationBlock.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="POUs\Hmi\E_LocalOperation.TcDUT">
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="POUs\Hmi\E_HmiCommand.TcDUT">
@@ -421,6 +439,7 @@
     <Folder Include="POUs\Pointing" />
     <Folder Include="POUs\Hmi" />
     <Folder Include="VISUs" />
+    <Folder Include="POUs\EtherCAT" />
     <Folder Include="POUs" />
   </ItemGroup>
   <ItemGroup>

@@ -1,0 +1,54 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <Itf Name="I_LocalOperation" Id="{d9e6cde9-923d-4e11-b708-58ef106fab89}">
+    <Declaration><![CDATA[// Optional: a telescope operation (power-on, park) with the cabinet switch on Local, for a telescope control that Local
+// suspends (MONET). The request only arms it; the implementation asks for a confirmation at the cabinet before anything
+// moves. A Stop() of the telescope cancels it. One operation at a time.
+// specs/design/ui-tiers-and-hmi-gateway.md, section 5.3.1.
+INTERFACE I_LocalOperation
+]]></Declaration>
+    <Method Name="Request" Id="{b830881a-57f4-4143-ad91-df36d545df44}">
+      <Declaration><![CDATA[// Arms the operation; FALSE: refused (see Block, or an operation is already armed or running).
+METHOD Request : BOOL
+VAR_INPUT
+	eKind	: E_LocalOperation;
+END_VAR
+]]></Declaration>
+    </Method>
+    <Property Name="Available" Id="{cff4c41b-77c5-4cf7-9a0c-abc9d37f3ac6}">
+      <Declaration><![CDATA[// Request() would be accepted (for either operation).
+PROPERTY Available : BOOL]]></Declaration>
+      <Get Name="Get" Id="{6ff47513-8c66-4d50-8631-fae323911911}">
+        <Declaration><![CDATA[]]></Declaration>
+      </Get>
+    </Property>
+    <Property Name="Armed" Id="{11f455c5-130b-43cf-9f17-c4812bf28ec6}">
+      <Declaration><![CDATA[// Requested, waiting for the confirmation at the cabinet.
+PROPERTY Armed : BOOL]]></Declaration>
+      <Get Name="Get" Id="{3296828c-fbea-4da2-bbe2-73800dec4ef5}">
+        <Declaration><![CDATA[]]></Declaration>
+      </Get>
+    </Property>
+    <Property Name="Active" Id="{0caec04f-d54f-4fc0-a9a1-afe2476fad09}">
+      <Declaration><![CDATA[// The operation runs.
+PROPERTY Active : BOOL]]></Declaration>
+      <Get Name="Get" Id="{3ba2f232-3ba0-4358-a1d8-3ec67c1cc5a4}">
+        <Declaration><![CDATA[]]></Declaration>
+      </Get>
+    </Property>
+    <Property Name="Block" Id="{dd05a4c2-c5a2-4d4e-a45e-a88bfccde6b2}">
+      <Declaration><![CDATA[// Why it is not available, none if nothing stands in the way.
+PROPERTY Block : E_LocalOperationBlock]]></Declaration>
+      <Get Name="Get" Id="{859c7087-7480-4d6a-af71-f45c7c527a24}">
+        <Declaration><![CDATA[]]></Declaration>
+      </Get>
+    </Property>
+    <Property Name="Kind" Id="{c5b1c4a0-1a7e-4a52-9b2c-3d5a0f6a7e44}">
+      <Declaration><![CDATA[// The operation that is armed or running, none if there is none.
+PROPERTY Kind : E_LocalOperation]]></Declaration>
+      <Get Name="Get" Id="{8e0d1f43-2b6a-4c0e-8a57-0f6e1d9c3b12}">
+        <Declaration><![CDATA[]]></Declaration>
+      </Get>
+    </Property>
+  </Itf>
+</TcPlcObject>

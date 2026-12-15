@@ -7,6 +7,8 @@ VAR_INPUT
 	fMinPosition	: LREAL := -1.0E6;	// travel, as the real focus blocks report it (MONETcommon#122)
 	fMaxPosition	: LREAL := 1.0E6;
 	nStop			: INT;				// number of Stop() calls
+	eHomeBlock		: BROTLib.E_FocusHomeBlock;	// what HomeBlock reports; ManualHome is accepted only for none
+	nManualHome		: INT;				// number of accepted ManualHome() calls
 END_VAR
 ]]></Declaration>
     <Implementation>
@@ -30,6 +32,26 @@ END_VAR
         </Implementation>
       </Get>
     </Property>
+    <Property Name="HomeBlock" Id="{4a1c7e90-2b3d-4f58-8c6a-9d0e5f1b3a72}">
+      <Declaration><![CDATA[PROPERTY HomeBlock : BROTLib.E_FocusHomeBlock]]></Declaration>
+      <Get Name="Get" Id="{91e3b5d2-7c4a-4a0f-b8d6-3f2a6c9e1d05}">
+        <Declaration><![CDATA[]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[HomeBlock := eHomeBlock;]]></ST>
+        </Implementation>
+      </Get>
+    </Property>
+    <Method Name="ManualHome" Id="{c2f80a4b-5d19-4e73-a1b6-7e3d9f0c2a48}">
+      <Declaration><![CDATA[METHOD ManualHome : BOOL
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF eHomeBlock = BROTLib.E_FocusHomeBlock.none THEN
+	nManualHome := nManualHome + 1;
+	ManualHome := TRUE;
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
     <Method Name="Stop" Id="{0a0dd558-c6f5-49f1-aab9-65d0aa61c69b}">
       <Declaration><![CDATA[METHOD Stop : BOOL
 ]]></Declaration>

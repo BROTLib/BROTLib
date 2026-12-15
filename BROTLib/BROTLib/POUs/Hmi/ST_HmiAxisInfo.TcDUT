@@ -19,6 +19,11 @@ STRUCT
 	// unit: no fast HMI jog closer than this to fMin/fMax (it starts slow there, a running fast jog is released). A fast jog
 	// runs on after the release (MONET/N 2026-12-13: azimuth 11.2 deg, altitude 6.4 deg). 0 = no margin. The focus slot has none.
 	fFastJogMargin	: LREAL := 15.0;
+	// the HMI offers a move to the home position: an ordinary MoveAxisTo to fHome (focus slot: MoveFocus), so it needs
+	// bCanMoveTo and fHome within fMin..fMax. Not a homing run (bCanHome, HomeAxis). Projects set fHome from the home
+	// position of their telescope configuration, the one Home() of the telescope moves to.
+	bCanGoHome		: BOOL;
+	fHome			: LREAL;			// unit
 END_STRUCT
 END_TYPE
 ]]></Declaration>

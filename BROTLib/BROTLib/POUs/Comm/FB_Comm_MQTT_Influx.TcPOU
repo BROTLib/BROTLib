@@ -5,6 +5,7 @@
 VAR_INPUT
 	nLogPerCycle	: UINT := 5;	// log lines sent per cycle while the broker is connected; 0 = none
 	tWeatherTimeout	: TIME := T#10M;	// a weather field without a new value for this long becomes invalid (the publisher sends every 60 s and drops readings older than 300 s)
+	tRefusalRepeat	: TIME := T#5S;	// the same command refusal goes to the log topic at most once in this time; T#0S = every time
 END_VAR
 VAR_OUTPUT
 	logFailed	: INT := 0;	// _DrainLog: fbMqttClient.Publish() returned FALSE; counts attempts, the line stays in the queue and is sent again (#130)
@@ -12,8 +13,13 @@ VAR_OUTPUT
 	logQueued	: UINT := 0;	// log lines waiting for the broker (#138)
 	logQueuedMax	: UINT := 0;	// largest logQueued since the start
 	logLost		: UDINT := 0;	// log lines pushed out of a full queue; lines never sent = logLost + logDropped (#138)
+	refusalsSuppressed	: UDINT := 0;	// refusals kept off the log topic because the same line was sent less than tRefusalRepeat ago
 END_VAR
 VAR
+	aRefusalText		: ARRAY[1..8] OF STRING(255);	// the last different refusals sent to the log topic, see _Refuse
+	aRefusalTime		: ARRAY[1..8] OF TIME;			// when each was sent
+	aRefusalRepeats		: ARRAY[1..8] OF UDINT;			// repeats suppressed since then
+	nRefusalNext		: INT := 1;						// slot for the next new text
 	fbLogQueue		: FB_LogQueue;
 	nLostSinceNotice	: UDINT;	// lost lines not yet announced on the log topic
 	RaDec		: ST_RaDecCoordinate := (RightAscension := GVL_Math.LREAL_MIN, Declination := GVL_Math.LREAL_MIN);
@@ -100,9 +106,8 @@ END_VAR]]></Declaration>
 // message, whatever the field order; for a single-field message nothing changes (BROTLib#39).
 // Fields separated by spaces instead of commas are dropped by the parser (BROTLib#79): the warning is logged in the
 // data pass and track/slew of that message are not run, since they would use a half-applied target.
-IF _DispatchPass(sPayloadRcv := sPayloadRcv, bVerbPass := FALSE) THEN
-	ADSLOGSTR( ADSLOG_MSGTYPE_WARN OR ADSLOG_MSGTYPE_LOG, 'MQTT command: track/slew of this message not run %s', sPayloadRcv);
-ELSE
+// Everything that is refused goes through _Refuse, so the sender sees it on the log topic.
+IF NOT _DispatchPass(sPayloadRcv := sPayloadRcv, bVerbPass := FALSE) THEN
 	_DispatchPass(sPayloadRcv := sPayloadRcv, bVerbPass := TRUE);
 END_IF
 ]]></ST>
@@ -132,9 +137,7 @@ IF Cabinet <> 0 AND_THEN Cabinet.ControlMode = E_ControlMode.local AND_THEN F_Mq
 		AltAz.Azimuth := GVL_Math.LREAL_MIN;
 		AltAz.Altitude := GVL_Math.LREAL_MIN;
 	END_IF
-	ADSLOGSTR( ADSLOG_MSGTYPE_WARN OR ADSLOG_MSGTYPE_LOG, 'MQTT %s refused: cabinet switch on Local', parameter);
-	// also on the log topic: the ADS log is not visible to the client that sent the command (MONETcommon#299)
-	PublishLog(level := 'WARNING', message := CONCAT(CONCAT('MQTT ', parameter), ' refused: cabinet switch on Local'));
+	_Refuse(sReason := CONCAT(CONCAT('MQTT ', parameter), ' refused: cabinet switch on Local'), sDetail := '');
 	RETURN;
 END_IF
 IF parameter = 'power' AND Telescope <> 0 THEN
@@ -146,7 +149,7 @@ IF parameter = 'power' AND Telescope <> 0 THEN
 		Telescope.CoverAutoOpen := FALSE;
 		Telescope.Init();
 	ELSE
-		ADSLOGSTR( ADSLOG_MSGTYPE_WARN OR ADSLOG_MSGTYPE_LOG, 'MQTT power: unrecognized value (want 1 or 2) %s', sPayloadRcv);
+		_Refuse(sReason := 'MQTT power refused: unrecognized value (want 1 or 2)', sDetail := sPayloadRcv);
 	END_IF
 ELSIF parameter = 'park' AND Telescope <> 0 THEN
 	Telescope.Park();
@@ -159,7 +162,7 @@ ELSIF parameter = 'track' AND Telescope <> 0 THEN
 	IF RaDec.RightAscension > GVL_Math.LREAL_MIN AND RaDec.Declination > GVL_Math.LREAL_MIN THEN
 		Telescope.Track(RaDec.RightAscension, RaDec.Declination);
 	ELSE
-		ADSLOGSTR( ADSLOG_MSGTYPE_WARN OR ADSLOG_MSGTYPE_LOG, 'MQTT track: rightascension/declination incomplete, command dropped %s', sPayloadRcv);
+		_Refuse(sReason := 'MQTT track refused: rightascension/declination incomplete', sDetail := sPayloadRcv);
 	END_IF
 	RaDec.RightAscension := GVL_Math.LREAL_MIN;
 	RaDec.Declination := GVL_Math.LREAL_MIN;
@@ -168,7 +171,7 @@ ELSIF parameter = 'slew' AND Telescope <> 0 THEN
 	IF AltAz.Azimuth > GVL_Math.LREAL_MIN AND AltAz.Altitude > GVL_Math.LREAL_MIN THEN
 		Telescope.Slew(AltAz.Azimuth, AltAz.Altitude);
 	ELSE
-		ADSLOGSTR( ADSLOG_MSGTYPE_WARN OR ADSLOG_MSGTYPE_LOG, 'MQTT slew: azimuth/elevation incomplete, command dropped %s', sPayloadRcv);
+		_Refuse(sReason := 'MQTT slew refused: azimuth/elevation incomplete', sDetail := sPayloadRcv);
 	END_IF
 	AltAz.Azimuth := GVL_Math.LREAL_MIN;
 	AltAz.Altitude := GVL_Math.LREAL_MIN;
@@ -238,8 +241,8 @@ ELSIF parameter = 'focus' AND Focus <> 0 THEN
 	IF _FocusAllowed(sPayloadRcv := sPayloadRcv)
 		AND_THEN _ParseLREAL(parameter := parameter, value := value, fMin := -1.0E6, fMax := 1.0E6, fValue => fValue) THEN
 		IF fValue < Focus.MinPosition OR fValue > Focus.MaxPosition THEN
-			ADSLOGSTR( ADSLOG_MSGTYPE_WARN OR ADSLOG_MSGTYPE_LOG, 'MQTT focus rejected: outside the focus range %s',
-				CONCAT(CONCAT(CONCAT(CONCAT(value, ' not in '), LREAL_TO_STRING(Focus.MinPosition)), '..'),
+			_Refuse(sReason := 'MQTT focus rejected: outside the focus range',
+				sDetail := CONCAT(CONCAT(CONCAT(CONCAT(value, ' not in '), LREAL_TO_STRING(Focus.MinPosition)), '..'),
 				LREAL_TO_STRING(Focus.MaxPosition)));
 		ELSE
 			Focus.Position := fValue;
@@ -254,12 +257,16 @@ ELSIF parameter = 'dome_open' THEN
 		Dome.Open();
 	ELSIF Roof <> 0 THEN
 		Roof.Open();
+	ELSE
+		_Refuse(sReason := 'MQTT dome_open refused: no dome or roof', sDetail := '');
 	END_IF
 ELSIF parameter = 'dome_close' THEN
 	IF Dome <> 0 THEN
 		Dome.Close();
 	ELSIF Roof <> 0 THEN
 		Roof.Close();
+	ELSE
+		_Refuse(sReason := 'MQTT dome_close refused: no dome or roof', sDetail := '');
 	END_IF
 ELSIF parameter = 'dome_stop' AND (Dome <> 0 OR Roof <> 0) THEN
 	IF Dome <> 0 THEN
@@ -307,8 +314,62 @@ ELSIF parameter = 'hourangleoffset' AND RaDecTelescope <> 0 THEN
 		RaDecTelescope.HourAngleOffset := fValue;
 	END_IF
 ELSE
-	ADSLOGSTR( ADSLOG_MSGTYPE_WARN OR ADSLOG_MSGTYPE_LOG, 'MQTT not understood %s', sPayloadRcv);
+	// unknown parameter, or a command for a device this telescope does not have
+	_Refuse(sReason := CONCAT(CONCAT('MQTT ', parameter), ' refused: not understood or no such device'), sDetail := sPayloadRcv);
 END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_Refuse" Id="{7c1e9a52-3b0d-4f6e-9d27-5a8c4e1b6f93}">
+      <Declaration><![CDATA[// Every refused command ends here: a warning in the ADS log and a WARNING line on the log topic, since the ADS log is
+// not visible to the client that sent the command (MONETcommon#299, BROTLib#74). The line is '<sReason>: <sDetail>'.
+// A client that repeats a command must not flood the log topic: an identical line is sent at most once per
+// tRefusalRepeat, the next one after that says how many were left out. The ADS log gets every refusal.
+METHOD PRIVATE _Refuse
+VAR_INPUT
+	sReason		: STRING(255);
+	sDetail		: STRING(255);	// '' = none
+END_VAR
+VAR
+	sMessage	: STRING(255);
+	tNow		: TIME;
+	i			: INT;
+	nSlot		: INT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[sMessage := sReason;
+IF sDetail <> '' THEN
+	sMessage := CONCAT(CONCAT(sReason, ': '), sDetail);
+END_IF
+ADSLOGSTR( ADSLOG_MSGTYPE_WARN OR ADSLOG_MSGTYPE_LOG, '%s', sMessage);
+
+tNow := TIME();
+FOR i := 1 TO 8 DO
+	IF aRefusalText[i] = sMessage THEN
+		nSlot := i;
+		EXIT;
+	END_IF
+END_FOR
+
+IF nSlot = 0 THEN
+	// a new text takes the oldest slot
+	nSlot := nRefusalNext;
+	nRefusalNext := (nRefusalNext MOD 8) + 1;
+	aRefusalText[nSlot] := sMessage;
+	aRefusalRepeats[nSlot] := 0;
+ELSIF tNow - aRefusalTime[nSlot] < tRefusalRepeat THEN
+	aRefusalRepeats[nSlot] := aRefusalRepeats[nSlot] + 1;
+	refusalsSuppressed := refusalsSuppressed + 1;
+	RETURN;
+END_IF
+aRefusalTime[nSlot] := tNow;
+
+IF aRefusalRepeats[nSlot] > 0 THEN
+	sMessage := CONCAT(CONCAT(CONCAT(sMessage, ' ('), UDINT_TO_STRING(aRefusalRepeats[nSlot])), ' repeats not shown)');
+	aRefusalRepeats[nSlot] := 0;
+END_IF
+PublishLog(level := 'WARNING', message := sMessage);
 ]]></ST>
       </Implementation>
     </Method>
@@ -325,14 +386,13 @@ END_VAR
 ]]></Declaration>
       <Implementation>
         <ST><![CDATA[IF Telescope = 0 THEN
-	ADSLOGSTR( ADSLOG_MSGTYPE_WARN OR ADSLOG_MSGTYPE_LOG, 'MQTT focus rejected: no telescope connected %s', sPayloadRcv);
+	_Refuse(sReason := 'MQTT focus rejected: no telescope connected', sDetail := sPayloadRcv);
 	RETURN;
 END_IF
 fState := Telescope.ReadyState;
 // FB_StartupReadiness assigns the literal 1.0, so the comparison is exact
 IF fState <> 1.0 THEN
-	ADSLOGSTR( ADSLOG_MSGTYPE_WARN OR ADSLOG_MSGTYPE_LOG, 'MQTT focus rejected: telescope not online, READY_STATE %s',
-		LREAL_TO_STRING(fState));
+	_Refuse(sReason := 'MQTT focus rejected: telescope not online', sDetail := CONCAT('READY_STATE ', LREAL_TO_STRING(fState)));
 	RETURN;
 END_IF
 _FocusAllowed := TRUE;
@@ -362,8 +422,8 @@ IF F_IsNumericValue(sValue := value) THEN
 	_ParseLREAL := fValue >= fMin AND fValue <= fMax;
 END_IF
 IF NOT _ParseLREAL THEN
-	ADSLOGSTR( ADSLOG_MSGTYPE_WARN OR ADSLOG_MSGTYPE_LOG, 'MQTT %s rejected: not a number or out of range',
-		CONCAT(CONCAT(parameter, '='), value));
+	_Refuse(sReason := CONCAT(CONCAT('MQTT ', parameter), ' rejected: not a number or out of range'),
+		sDetail := CONCAT(CONCAT(parameter, '='), value));
 END_IF
 ]]></ST>
       </Implementation>
@@ -404,8 +464,8 @@ WHILE sNext <> '' AND nFields < MAX_FIELDS DO
 	IF influxMessage.trailingIgnored AND NOT bVerbPass AND NOT bTrailingLogged THEN
 		bTrailingLogged := TRUE;
 		_DispatchPass := TRUE;
-		ADSLOGSTR( ADSLOG_MSGTYPE_WARN OR ADSLOG_MSGTYPE_LOG,
-			'MQTT command: fields must be separated by commas, ignored: %s', influxMessage.trailing);
+		_Refuse(sReason := 'MQTT command: fields must be separated by commas, ignored',
+			sDetail := CONCAT(influxMessage.trailing, ' (track/slew of this message not run)'));
 	END_IF
 	bVerb := influxMessage.parameter = 'track' OR influxMessage.parameter = 'slew';
 	IF bVerb = bVerbPass THEN
@@ -414,7 +474,7 @@ WHILE sNext <> '' AND nFields < MAX_FIELDS DO
 	sNext := influxMessage.remaining;
 END_WHILE
 IF sNext <> '' AND NOT bVerbPass THEN
-	ADSLOGSTR( ADSLOG_MSGTYPE_WARN OR ADSLOG_MSGTYPE_LOG, 'MQTT more than 8 fields in one message, the rest is ignored %s', sPayloadRcv);
+	_Refuse(sReason := 'MQTT more than 8 fields in one message, the rest is ignored', sDetail := sPayloadRcv);
 END_IF
 ]]></ST>
       </Implementation>

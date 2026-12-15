@@ -52,7 +52,7 @@ IAG50cm, MONETcommon (0.27.0), MONETS and MONETN. Corrections found: IAG50cm `FB
 | `I_RaDecTelescope` | - | `HourAngleOffset`, `DeclinationOffset` | no move in native HA/Dec: `Slew` takes Az/Alt also on IAG50cm. |
 | `I_BaseAxis` | `Reset()`; properties written as commands: `HomeAxis` (rising edge starts homing), `MovePos`/`MoveNeg` (jog levels), `Enable`, `Position` (target), `Velocity` | `ActualPosition`, `Busy`, `Calibrated`, `Error`, `ErrorID`, `InPosLimit`, `InNegLimit`, `Ready` | no `Stop()`, no jog speed. |
 | `I_Axis` (extends `I_BaseAxis`) | flag properties `MoveAxis`, `StopAxis`, `Tracking` | `isTracking`, `MoveDone`, `SlewTime` | - |
-| `I_Focus` (extends `I_BaseAxis`) | `Stop()` | `MinPosition`, `MaxPosition` | no manual home: MONET's focus homes from the VISU through `FB_FocusControl.bManualHome` (HalfBROT#138), not through the interface. |
+| `I_Focus` (extends `I_BaseAxis`) | `Stop()`, `ManualHome()` | `MinPosition`, `MaxPosition`, `HomeBlock` (`E_FocusHomeBlock`: none, mode, manual_unlock, axis_error, busy) | the focus is homed by `ManualHome()` (cam homing, HalfBROT#138), not by the `HomeAxis` level of `I_BaseAxis`: that level is a no-op on a calibrated focus. `HomeBlock` says without side effect why `ManualHome()` would be refused; `ManualHome()` returns FALSE then. HalfBROT's refusals: not automatic mode (unless `bHomeOutsideAutomatic`, which MONET/N sets so that the Local page works), `bManualUnlock`, axis error, homing running or moving. |
 | `I_MirrorCovers` | `Open`, `Close`, `Reset` | `Opened`, `Closed`, `Error` | no `Stop()` (HalfBROT `FB_CoverControl` has one; MONETcommon keeps a concrete reference for that reason). |
 | `I_Hydraulics` | `Reset`; level properties `Enable`, `ManualStartSuction`, `ManualStopPump` | `PumpRunning`, `SuctionRunning`, `OilPressureOK`, `Error` | - |
 | `I_Brake` | `OpenBrake`, `CloseBrake` | `BrakeOpen` | - |
@@ -488,8 +488,21 @@ TYPE ST_HmiAxisInfo : STRUCT
     bCanEnable: BOOL;            // the HMI may switch the axis enable (MONET manual mode; see O10)
     bCanMoveTo: BOOL;            // the HMI may command a go-to-position (MoveAxisTo) within fMin..fMax
     fMaintVelocity : LREAL;      // unit/s, slow velocity of MoveAxisTo (5.4.1); 0 = use the axis's current velocity
+    bCanGoHome : BOOL;           // the HMI offers a move to fHome: MoveAxisTo(nAxis, fHome), for the focus slot MoveFocus(fHome)
+    fHome      : LREAL;          // home position of the telescope configuration, the one Home() moves to; within fMin..fMax
 END_STRUCT END_TYPE
 ```
+
+### 5.3.1 Local operations: power-on and park (MONET, contract 1.3 and 1.5)
+
+Where Local suspends the telescope control, the optional `ipLocalOperation : I_LocalOperation` offers two telescope-level
+operations: `LocalPowerOn()` and `LocalPark()` (Local, no pendant, maintainer role; one operation at a time). It only arms; the implementation starts after a press of
+the cabinet Start button, so a remote browser cannot move the telescope by itself. While `Active`, every motion RPC is
+`rejected_busy`, a running jog or `MoveAxisTo` is released, `bTelescopeCommands` stays FALSE and `Stop()` aborts. The
+MQTT `power` and `park` verbs stay refused on Local. A park runs the park stages with the brake key on, ends parked and suspended
+again, never online. Status: `bLocalPowerOn` (wired), `bLocalPowerOnAvailable`, `bLocalPowerOnArmed`, `bLocalPowerOnActive`,
+`eLocalPowerOnBlock` (the 1.3 names now cover every local operation) and `eLocalOperation` (1.5: which one is armed or running).
+MONETcommon implements it in `FB_MonetLocalOperation`.
 
 ### 5.4 RPC methods
 
@@ -524,7 +537,7 @@ TYPE E_HmiResult : (
 | | `Stop()` | `Stop()`, focus `Stop()`, releases any HMI jog, `StopAxis` edge on an axis with a running HMI `MoveAxisTo` | always, also in Remote and while the pendant is active (decided) | with `RoofStop()`/`DomeStop()` the only HMI commands in Remote |
 | | `Reset()` | `Reset()` | Local + `bTelescopeCommands` (decided: reset counts as motion) | IAG50cm: also the safety acknowledge path. |
 | Axes | `Jog(nAxis : USINT; nDirection : SINT; bSlow : BOOL; nToken : UDINT)` | `MovePos`/`MoveNeg` (+ `JogSlow`) | Local | section 7; `nDirection` -1/0/+1, 0 = release. |
-| | `HomeAxis(nAxis : USINT)` | `HomeAxis := TRUE` (rising edge) | Local | focus on MONET: O10. |
+| | `HomeAxis(nAxis : USINT)` | `HomeAxis := TRUE` (rising edge); focus slot: `ipFocus.ManualHome()` | Local | only if `bCanHome`. Focus slot: answered at once from `ipFocus.HomeBlock`: `mode`, `manual_unlock`, `axis_error` give `rejected_not_allowed`, `busy` gives `rejected_axis_busy`; the command executes `ManualHome()` in the next cycle. |
 | | `EnableAxis(nAxis : USINT; bEnable : BOOL)` | `Enable := bEnable` | Local | only if `bCanEnable`. |
 | | `MoveAxisTo(nAxis : USINT; fPosition : LREAL)` | `Position := f`, then `MoveAxis := FALSE; MoveAxis := TRUE` (5.4.1) | Local | only if `bCanMoveTo`; not for the focus slot (`MoveFocus`). |
 | | `ResetAxis(nAxis : USINT)` | `Reset()` | Local (decided) | |
@@ -702,7 +715,8 @@ The library version itself follows [custom-library-versioning.md](custom-library
 changes only when the HMI-visible surface changes.
 
 History: 1.0 first contract; 1.1 `ST_HmiStatus.sTelescopeName` (and the gateway input of the same name) added; 1.2
-`ST_HmiAxisInfo.fFastJogMargin` added (7.1). BROTweb
+`ST_HmiAxisInfo.fFastJogMargin` added (7.1); 1.4 (1.3 is local power-on, on its own branch) `ST_HmiAxisInfo.bCanGoHome` and `fHome` added (move to the home
+position through `MoveAxisTo`, no method of its own; the focus slot takes its descriptor from `stFocusInfo`, so a project sets `stFocusInfo.bCanGoHome`/`fHome`, not `astAxisInfo`). The Homing button of the focus (`bCanHome`, BROTLib 0.34.0) adds no field: the contract stays at minor 4. BROTweb
 keeps `MIN_CONTRACT_MINOR = 0` as long as the name is only cosmetic (an older PLC leaves the header empty); it needs 1 only
 if a feature depends on the name.
 
@@ -719,7 +733,7 @@ its own de/en texts and lists the active ones in the header and on the errors pa
 | 3 | `telescope_error` | `ReadyState = -1`, or `I_TelescopeStatus.Error` where present |
 | 4 | `not_online` | `ReadyState <> 1` (with the READY_STATE value shown) |
 | 5 | `axis_error` | any `aAxis[i].bError` |
-| 6 | `axis_not_calibrated` | any present axis with `bCanHome` and NOT `Calibrated` |
+| 6 | `axis_not_calibrated` | any present axis with `bCanHome` and NOT `Calibrated`; not the focus slot (it homes itself, automatic homing at start-up, and an uncalibrated focus does not block the telescope) |
 | 7 | `axis_in_limit` | any `InPosLimit`/`InNegLimit` |
 | 8 | `covers_error` | `I_MirrorCovers.Error` |
 | 9 | `hydraulics_error` | `I_Hydraulics.Error` or NOT `OilPressureOK` while enabled |
@@ -963,7 +977,8 @@ the gateway instance (`PLC1.MAIN.Hmi`, 5.1.1) and uses its `::stStatus` and its 
 9. The gateway has one input per distinct subsystem kind; the telescope is wired once through `ipAltAz` or `ipRaDec`
    (implicit conversion to `I_Telescope`, mount type derived from which is wired). `__System.IQueryInterface` is not
    adopted (2.1).
-10. MONET Local stays manual mode with the automatic telescope control suspended (no MONETcommon change). In Local
+10. MONET Local stays manual mode with the automatic telescope control suspended (one exception, decided 2026-12-14:
+   the local power-on of 5.3.1, confirmed at the cabinet). In Local
    the HMI offers axis-level operations only (jog, home, enable, `MoveAxisTo`). Telescope-level commands are offered
    only where the telescope control runs in Local (IAG50cm), published as `bTelescopeCommands` (5.3) and enforced by
    the gateway. Telescope-level pointing on MONET stays with BROTgui/pyobs in Remote. (former O1)
@@ -1005,7 +1020,7 @@ numbers are not reused. Still open:
 |---|---|---|
 | O6 | ADS/TcHMI spike: remaining part Q1a | Answered for an application FB (section 8, pass 1). Open: RPC on a method of a library FB (pass 2); the outcome decides between the gateway in BROTLib and a thin application-side wrapper (section 8). |
 | O7 | Jog speeds | NC slow/fast manual velocities per axis (MONETS, MONETN, IAG50cm); is the slow mode slow enough for a touch screen; `Jog_Slow` extension of `FB_Axis` (2.2). |
-| O10 | Focus and axis enable in MONET manual mode | MONET focus homing is `bManualHome` (not in `I_Focus`); behaviour of `Focus.Position` writes in manual; whether the HMI may switch axis enables (MONET elevation depends on the brake key). |
+| O10 | Focus and axis enable in MONET manual mode | MONET focus homing is `I_Focus.ManualHome()` (HalfBROT, `bHomeOutsideAutomatic`: also with the key on Local); behaviour of `Focus.Position` writes in manual; whether the HMI may switch axis enables (MONET elevation depends on the brake key). |
 | O16 | IAG50cm switch polarity | **Closed 2026-11-18.** Checked on site on IAG50cm (BROTLib 0.27.0, `FB_IagCabinet`): key in Remote reads `TELESCOPE.STATUS.LOCAL_MODE` 0, in Local 1, i.e. `bLocalKey` TRUE = Local as assumed. |
 
 ## 13. Interface additions and changes (consolidated)
