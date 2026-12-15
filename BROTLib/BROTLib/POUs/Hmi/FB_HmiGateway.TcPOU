@@ -26,7 +26,7 @@ VAR_INPUT
 	ipNasmyth			: I_Nasmyth;
 	ipTelescopeStatus	: I_TelescopeStatus;	// optional, same object as ipAltAz/ipRaDec
 	ipSafety			: I_SafetyDiagnostics;	// optional
-	ipLocalPowerOn		: I_LocalPowerOn;		// optional: a power-on on Local where Local suspends the telescope (MONET)
+	ipLocalOperation	: I_LocalOperation;		// optional: a power-on or park on Local where Local suspends the telescope (MONET)
 	bTelescopeRunsInLocal	: BOOL;				// project constant: TRUE where the telescope control runs with the switch on Local (IAG50cm),
 												//   FALSE where Local suspends it (MONETS, MONETN); replaced by NOT ipTelescopeStatus.Suspended where wired
 	tJogTimeout			: TIME := T#400MS;		// dead-man timeout: no Jog call for this long releases the jog (the HMI calls at least every 150 ms)
@@ -44,7 +44,7 @@ VAR
 	bSafetyError		: BOOL;
 	bMotionAllowed		: BOOL;					// Local AND NOT pendant AND cabinet assigned
 	bTelescopeCmds		: BOOL;					// telescope-level commands available
-	bPoweringLocal		: BOOL;					// ipLocalPowerOn.Active: only the stop direction is accepted
+	bPoweringLocal		: BOOL;					// ipLocalOperation.Active: only the stop direction is accepted
 	bConfigError		: BOOL;
 	eMount				: E_HmiMountType;
 	nAxes				: INT;					// axis slots in use, the focus included
@@ -339,7 +339,7 @@ Track := _Post(nSlot := GVL_Hmi.SLOT_TELESCOPE, eCommand := E_HmiCommand.track, 
 </Implementation>
 </Method>
 <Method Name="LocalPowerOn" Id="{64a11221-2395-4300-b701-85a217eacb74}">
-<Declaration><![CDATA[// Arms a power-on with the switch on Local (I_LocalPowerOn); it starts after the confirmation at the cabinet. Local.
+<Declaration><![CDATA[// Arms a power-on with the switch on Local (I_LocalOperation); it starts after the confirmation at the cabinet. Local.
 {attribute 'TcRpcEnable'}
 METHOD LocalPowerOn : E_HmiResult
 VAR_INPUT
@@ -347,11 +347,29 @@ END_VAR
 ]]></Declaration>
 <Implementation>
 <ST><![CDATA[LocalPowerOn := _GateMotion();
-IF LocalPowerOn = E_HmiResult.queued AND ipLocalPowerOn = 0 THEN
+IF LocalPowerOn = E_HmiResult.queued AND ipLocalOperation = 0 THEN
 	LocalPowerOn := E_HmiResult.rejected_absent;
 END_IF
 IF LocalPowerOn = E_HmiResult.queued THEN
 	LocalPowerOn := _Post(nSlot := GVL_Hmi.SLOT_TELESCOPE, eCommand := E_HmiCommand.local_power_on, nAxis := 0, fA := 0.0, fB := 0.0, bFlag := FALSE, nValue := 0);
+END_IF
+]]></ST>
+</Implementation>
+</Method>
+<Method Name="LocalPark" Id="{2c4f9d51-7a63-4d0b-b1a8-5e3c0a9d6f17}">
+<Declaration><![CDATA[// Arms a park with the switch on Local (I_LocalOperation); it starts after the confirmation at the cabinet. Local.
+{attribute 'TcRpcEnable'}
+METHOD LocalPark : E_HmiResult
+VAR_INPUT
+END_VAR
+]]></Declaration>
+<Implementation>
+<ST><![CDATA[LocalPark := _GateMotion();
+IF LocalPark = E_HmiResult.queued AND ipLocalOperation = 0 THEN
+	LocalPark := E_HmiResult.rejected_absent;
+END_IF
+IF LocalPark = E_HmiResult.queued THEN
+	LocalPark := _Post(nSlot := GVL_Hmi.SLOT_TELESCOPE, eCommand := E_HmiCommand.local_park, nAxis := 0, fA := 0.0, fB := 0.0, bFlag := FALSE, nValue := 0);
 END_IF
 ]]></ST>
 </Implementation>
@@ -875,10 +893,10 @@ ELSE
 	bSafetyError := FALSE;
 END_IF
 bPoweringLocal := FALSE;
-IF ipLocalPowerOn <> 0 THEN
-	bPoweringLocal := ipLocalPowerOn.Active;
+IF ipLocalOperation <> 0 THEN
+	bPoweringLocal := ipLocalOperation.Active;
 END_IF
-// a running local power-on owns the telescope: jog and moves are released like on a switch to Remote
+// a running local operation owns the telescope: jog and moves are released like on a switch to Remote
 bMotionAllowed := bCabinet AND bLocal AND NOT bPendant AND NOT bPoweringLocal;
 bConfigError := FALSE;
 
@@ -1032,8 +1050,12 @@ E_HmiCommand.track:
 E_HmiCommand.reset:
 	bOk := ipTelescope.Reset();
 E_HmiCommand.local_power_on:
-	IF ipLocalPowerOn <> 0 THEN
-		bOk := ipLocalPowerOn.Request();
+	IF ipLocalOperation <> 0 THEN
+		bOk := ipLocalOperation.Request(E_LocalOperation.power_on);
+	END_IF
+E_HmiCommand.local_park:
+	IF ipLocalOperation <> 0 THEN
+		bOk := ipLocalOperation.Request(E_LocalOperation.park);
 	END_IF
 E_HmiCommand.stop:
 	// stops the telescope and the focus, releases the HMI jog and stops the HMI moves
@@ -1375,17 +1397,19 @@ stStatus.bHmiMotionAllowed := bMotionAllowed;
 stStatus.bTelescopeCommands := bTelescopeCmds;
 
 // local power-on
-stStatus.bLocalPowerOn := ipLocalPowerOn <> 0;
-IF ipLocalPowerOn <> 0 THEN
-	stStatus.bLocalPowerOnAvailable := ipLocalPowerOn.Available;
-	stStatus.bLocalPowerOnArmed := ipLocalPowerOn.Armed;
-	stStatus.bLocalPowerOnActive := ipLocalPowerOn.Active;
-	stStatus.eLocalPowerOnBlock := ipLocalPowerOn.Block;
+stStatus.bLocalPowerOn := ipLocalOperation <> 0;
+IF ipLocalOperation <> 0 THEN
+	stStatus.bLocalPowerOnAvailable := ipLocalOperation.Available;
+	stStatus.bLocalPowerOnArmed := ipLocalOperation.Armed;
+	stStatus.bLocalPowerOnActive := ipLocalOperation.Active;
+	stStatus.eLocalPowerOnBlock := ipLocalOperation.Block;
+	stStatus.eLocalOperation := ipLocalOperation.Kind;
 ELSE
 	stStatus.bLocalPowerOnAvailable := FALSE;
 	stStatus.bLocalPowerOnArmed := FALSE;
 	stStatus.bLocalPowerOnActive := FALSE;
-	stStatus.eLocalPowerOnBlock := E_LocalPowerOnBlock.none;
+	stStatus.eLocalPowerOnBlock := E_LocalOperationBlock.none;
+	stStatus.eLocalOperation := E_LocalOperation.none;
 END_IF
 
 // telescope

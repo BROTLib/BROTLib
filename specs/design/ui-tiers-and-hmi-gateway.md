@@ -493,14 +493,16 @@ TYPE ST_HmiAxisInfo : STRUCT
 END_STRUCT END_TYPE
 ```
 
-### 5.3.1 Local power-on (MONET, contract 1.3)
+### 5.3.1 Local operations: power-on and park (MONET, contract 1.3 and 1.5)
 
-Where Local suspends the telescope control, the optional `ipLocalPowerOn : I_LocalPowerOn` offers one telescope-level
-action: `LocalPowerOn()` (Local, no pendant, maintainer role). It only arms; the implementation starts after a press of
+Where Local suspends the telescope control, the optional `ipLocalOperation : I_LocalOperation` offers two telescope-level
+operations: `LocalPowerOn()` and `LocalPark()` (Local, no pendant, maintainer role; one operation at a time). It only arms; the implementation starts after a press of
 the cabinet Start button, so a remote browser cannot move the telescope by itself. While `Active`, every motion RPC is
 `rejected_busy`, a running jog or `MoveAxisTo` is released, `bTelescopeCommands` stays FALSE and `Stop()` aborts. The
-MQTT `power` verb stays refused on Local. Status: `bLocalPowerOn`, `bLocalPowerOnAvailable`, `bLocalPowerOnArmed`,
-`bLocalPowerOnActive`, `eLocalPowerOnBlock`. MONETcommon implements it in `FB_MonetLocalPowerOn`.
+MQTT `power` and `park` verbs stay refused on Local. A park runs the park stages with the brake key on, ends parked and suspended
+again, never online. Status: `bLocalPowerOn` (wired), `bLocalPowerOnAvailable`, `bLocalPowerOnArmed`, `bLocalPowerOnActive`,
+`eLocalPowerOnBlock` (the 1.3 names now cover every local operation) and `eLocalOperation` (1.5: which one is armed or running).
+MONETcommon implements it in `FB_MonetLocalOperation`.
 
 ### 5.4 RPC methods
 

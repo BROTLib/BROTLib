@@ -1,0 +1,17 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <DUT Name="E_LocalOperation" Id="{3a0e6f4c-5b0b-4d57-9a53-6c1f3f5e8b21}">
+    <Declaration><![CDATA[// The operations of I_LocalOperation: a telescope command with the cabinet switch on Local, for a telescope control that
+// Local suspends (MONET). Values are only ever appended.
+{attribute 'qualified_only'}
+{attribute 'strict'}
+TYPE E_LocalOperation :
+(
+	none := 0,
+	power_on,
+	park
+);
+END_TYPE
+]]></Declaration>
+  </DUT>
+</TcPlcObject>

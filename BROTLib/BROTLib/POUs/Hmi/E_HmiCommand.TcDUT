@@ -38,7 +38,8 @@ TYPE E_HmiCommand :
 	dome_reset,
 	set_filter,
 	set_nasmyth,
-	local_power_on
+	local_power_on,
+	local_park
 );
 END_TYPE
 ]]></Declaration>

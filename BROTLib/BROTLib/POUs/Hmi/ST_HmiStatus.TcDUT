@@ -48,12 +48,13 @@ STRUCT
 	bStoActive			: BOOL;
 	bRestartPending		: BOOL;
 	stSafety			: ST_SafetyItems;
-	// local power-on (I_LocalPowerOn, contract 1.3)
-	bLocalPowerOn		: BOOL;			// wired: shows/hides the local power-on button
-	bLocalPowerOnAvailable	: BOOL;		// LocalPowerOn() would be accepted by the implementation
+	// local operations (I_LocalOperation; the power-on names of contract 1.3 stay and now cover every local operation, 1.5 adds eLocalOperation)
+	bLocalPowerOn		: BOOL;			// wired: shows/hides the local power-on and park buttons
+	bLocalPowerOnAvailable	: BOOL;		// LocalPowerOn() or LocalPark() would be accepted by the implementation
 	bLocalPowerOnArmed	: BOOL;			// waiting for the confirmation at the cabinet
-	bLocalPowerOnActive	: BOOL;			// the power-on runs: only the stop commands are accepted
-	eLocalPowerOnBlock	: E_LocalPowerOnBlock;
+	bLocalPowerOnActive	: BOOL;			// the operation runs: only the stop commands are accepted
+	eLocalPowerOnBlock	: E_LocalOperationBlock;
+	eLocalOperation		: E_LocalOperation;	// which operation is armed or running (contract 1.5)
 END_STRUCT
 END_TYPE
 ]]></Declaration>
