@@ -1,0 +1,18 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <DUT Name="E_FocusHomeBlock" Id="{6e0b5b1e-52c4-4a35-9d57-3b1f0c8a7d21}">
+    <Declaration><![CDATA[// Why a homing run of the focus (I_Focus.ManualHome) is refused right now (I_Focus.HomeBlock). Values are only ever appended.
+{attribute 'qualified_only'}
+{attribute 'strict'}
+TYPE E_FocusHomeBlock :
+(
+	none := 0,
+	mode,			// not allowed in the current telescope mode (automatic only, unless the focus block allows it outside)
+	manual_unlock,	// the focus is unlocked by hand (bManualUnlock)
+	axis_error,		// the focus axis has an error: reset it first
+	busy			// a homing is running or pending, or the focus is moving
+);
+END_TYPE
+]]></Declaration>
+  </DUT>
+</TcPlcObject>

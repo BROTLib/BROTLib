@@ -457,11 +457,15 @@ END_IF
 </Implementation>
 </Method>
 <Method Name="HomeAxis" Id="{d8412504-b15b-495a-9388-a6863b4e4a7b}">
-<Declaration><![CDATA[// Rising edge of HomeAxis. Local; only if bCanHome.
+<Declaration><![CDATA[// Rising edge of HomeAxis. Local; only if bCanHome. The focus slot goes through I_Focus.ManualHome and answers with the reason of
+// I_Focus.HomeBlock (mode, manual unlock, axis error: rejected_not_allowed; homing or moving: rejected_axis_busy).
 {attribute 'TcRpcEnable'}
 METHOD HomeAxis : E_HmiResult
 VAR_INPUT
 	nAxis	: USINT;
+END_VAR
+VAR
+	eFocusBlock	: E_FocusHomeBlock;
 END_VAR
 ]]></Declaration>
 <Implementation>
@@ -473,7 +477,18 @@ IF NOT aInfo[nAxis].bCanHome THEN
 	HomeAxis := E_HmiResult.rejected_not_allowed;
 	RETURN;
 END_IF
-IF aipSlot[nAxis].HomeAxis THEN
+IF nAxis = nFocusSlot THEN
+	// the focus is homed by its own request (I_Focus.ManualHome), which has rules of its own: the answer is the reason
+	// it gives now, not a silent refusal in the cycle that executes the command
+	eFocusBlock := ipFocus.HomeBlock;
+	IF eFocusBlock = E_FocusHomeBlock.busy THEN
+		HomeAxis := E_HmiResult.rejected_axis_busy;
+		RETURN;
+	ELSIF eFocusBlock <> E_FocusHomeBlock.none THEN
+		HomeAxis := E_HmiResult.rejected_not_allowed;	// mode, manual unlock, axis error
+		RETURN;
+	END_IF
+ELSIF aipSlot[nAxis].HomeAxis THEN
 	// a homing is already requested or running: a write would not be an edge
 	HomeAxis := E_HmiResult.rejected_axis_busy;
 	RETURN;
@@ -1037,7 +1052,9 @@ E_HmiCommand.stop:
 	END_FOR
 	bOk := TRUE;
 E_HmiCommand.home_axis:
-	IF i >= 1 AND i <= nAxes THEN
+	IF i >= 1 AND i <= nAxes AND i = nFocusSlot AND ipFocus <> 0 THEN
+		bOk := ipFocus.ManualHome();	// the focus block decides again: FALSE if it was refused meanwhile
+	ELSIF i >= 1 AND i <= nAxes THEN
 		aipSlot[i].HomeAxis := TRUE;	// FALSE -> TRUE starts homing; TRUE already means a homing is requested or running
 		bOk := TRUE;
 	END_IF
@@ -1438,7 +1455,7 @@ FOR i := 1 TO GVL_Hmi.MAX_AXES DO
 		END_IF
 		stStatus.aAxis[i].bHmiMoveActive := aMove[i].nState <> 0;
 		bAxisError := bAxisError OR aipSlot[i].Error;
-		bNotCalibrated := bNotCalibrated OR (aInfo[i].bCanHome AND NOT aipSlot[i].Calibrated);
+		bNotCalibrated := bNotCalibrated OR (aInfo[i].bCanHome AND i <> nFocusSlot AND NOT aipSlot[i].Calibrated);	// the focus homes itself (automatic at start-up), it does not block
 		bInLimit := bInLimit OR aipSlot[i].InPosLimit OR aipSlot[i].InNegLimit;
 	ELSE
 		stStatus.aAxis[i] := stEmptyAxis;

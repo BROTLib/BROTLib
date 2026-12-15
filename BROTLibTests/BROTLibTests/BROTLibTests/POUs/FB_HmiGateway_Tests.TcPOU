@@ -27,6 +27,7 @@ Capability_Flags_Are_Respected();
 Home_And_Enable_Reach_The_Axis();
 One_Request_Per_Group_Until_Executed();
 MoveFocus_Is_Limited_By_The_Focus_Travel();
+Focus_Home_Is_Answered_With_The_Reason();
 MoveFocus_Is_Stopped_By_Pendant_And_Remote();
 Status_Reports_Cabinet_Heartbeat_And_Blockers();
 Duplicate_Axis_Roles_Are_A_Config_Error();
@@ -632,6 +633,44 @@ eRes := fbHmi.MoveFocus(50.0);
 AssertTrue(Condition := eRes = BROTLib.E_HmiResult.queued, Message := 'inside: queued');
 fbHmi();
 AssertEquals_LREAL(Expected := 50.0, Actual := focus.Position, Delta := 1.0E-9, Message := 'target written');
+TEST_FINISHED();
+]]></ST>
+</Implementation>
+</Method>
+<Method Name="Focus_Home_Is_Answered_With_The_Reason" Id="{5b8d2f64-0e1a-4c37-9a5d-6f4c1e7b3d90}">
+<Declaration><![CDATA[// HomeAxis on the focus slot goes through I_Focus.ManualHome and answers at once with the reason of I_Focus.HomeBlock.
+METHOD PRIVATE Focus_Home_Is_Answered_With_The_Reason
+VAR
+	fbHmi		: BROTLib.FB_HmiGateway;
+	cabinet		: FB_CabinetStub;
+	focus		: FB_FocusStub(comm := 0);
+END_VAR
+]]></Declaration>
+<Implementation>
+<ST><![CDATA[TEST('Focus_Home_Is_Answered_With_The_Reason');
+cabinet.eMode := BROTLib.E_ControlMode.local;
+fbHmi.ipCabinet := cabinet;
+fbHmi.ipFocus := focus;
+fbHmi();
+AssertTrue(Condition := fbHmi.HomeAxis(1) = BROTLib.E_HmiResult.rejected_not_allowed, Message := 'bCanHome off');
+fbHmi.stFocusInfo.bCanHome := TRUE;
+fbHmi();
+focus.eHomeBlock := BROTLib.E_FocusHomeBlock.mode;
+AssertTrue(Condition := fbHmi.HomeAxis(1) = BROTLib.E_HmiResult.rejected_not_allowed, Message := 'mode');
+focus.eHomeBlock := BROTLib.E_FocusHomeBlock.manual_unlock;
+AssertTrue(Condition := fbHmi.HomeAxis(1) = BROTLib.E_HmiResult.rejected_not_allowed, Message := 'manual unlock');
+focus.eHomeBlock := BROTLib.E_FocusHomeBlock.axis_error;
+AssertTrue(Condition := fbHmi.HomeAxis(1) = BROTLib.E_HmiResult.rejected_not_allowed, Message := 'axis error');
+focus.eHomeBlock := BROTLib.E_FocusHomeBlock.busy;
+AssertTrue(Condition := fbHmi.HomeAxis(1) = BROTLib.E_HmiResult.rejected_axis_busy, Message := 'homing or moving');
+fbHmi();
+AssertEquals_INT(Expected := 0, Actual := focus.nManualHome, Message := 'no refused request reaches the focus');
+focus.eHomeBlock := BROTLib.E_FocusHomeBlock.none;
+AssertTrue(Condition := fbHmi.HomeAxis(1) = BROTLib.E_HmiResult.queued, Message := 'allowed: queued');
+fbHmi();
+AssertEquals_INT(Expected := 1, Actual := focus.nManualHome, Message := 'ManualHome called once');
+AssertFalse(Condition := focus.HomeAxis, Message := 'not through the HomeAxis level of the axis');
+AssertTrue(Condition := (fbHmi.stStatus.nBlockers AND SHL(DWORD#1, TO_INT(BROTLib.E_HmiBlocker.axis_not_calibrated))) = 0, Message := 'an uncalibrated focus is no blocker');
 TEST_FINISHED();
 ]]></ST>
 </Implementation>
