@@ -21,6 +21,8 @@ Jog_Stops_At_The_Descriptor_Limit();
 Fast_Jog_Keeps_Its_Margin_From_The_Limit();
 MoveAxisTo_Checks_Range_And_Writes_An_Edge();
 MoveAxisTo_Needs_A_Calibrated_Ready_Axis();
+MoveAxisTo_After_Stop_Is_Accepted();
+MoveAxisTo_That_Never_Starts_Is_Dropped();
 Capability_Flags_Are_Respected();
 Home_And_Enable_Reach_The_Axis();
 One_Request_Per_Group_Until_Executed();
@@ -390,6 +392,68 @@ fbHmi();
 eRes := fbHmi.MoveAxisTo(1, 5.0);
 AssertTrue(Condition := eRes = BROTLib.E_HmiResult.rejected_not_allowed, Message := 'axis not ready/calibrated');
 TEST_FINISHED();
+]]></ST>
+</Implementation>
+</Method>
+<Method Name="MoveAxisTo_After_Stop_Is_Accepted" Id="{6e1f0fad-b77c-4947-8c9b-e1a62d6f350e}">
+<Declaration><![CDATA[// A Go after Go and Stop is a new move, not rejected_axis_busy (HalfBROT#188).
+METHOD PRIVATE MoveAxisTo_After_Stop_Is_Accepted
+VAR
+	fbHmi		: BROTLib.FB_HmiGateway;
+	cabinet		: FB_CabinetStub;
+	axis		: FB_AxisStub(comm := 0);
+END_VAR
+]]></Declaration>
+<Implementation>
+<ST><![CDATA[TEST('MoveAxisTo_After_Stop_Is_Accepted');
+cabinet.eMode := BROTLib.E_ControlMode.local;
+Wire(fbHmi, cabinet, axis);
+AssertTrue(Condition := fbHmi.MoveAxisTo(1, 5.0) = BROTLib.E_HmiResult.queued, Message := 'first move queued');
+fbHmi();
+AssertTrue(Condition := fbHmi.Stop() = BROTLib.E_HmiResult.queued, Message := 'stop queued');
+fbHmi();
+AssertTrue(Condition := fbHmi.MoveAxisTo(1, 6.0) = BROTLib.E_HmiResult.queued, Message := 'second move queued after the stop');
+fbHmi();
+AssertEquals_INT(Expected := 2, Actual := axis.nMoveAxisEdges, Message := 'a second MoveAxis edge');
+AssertEquals_LREAL(Expected := 6.0, Actual := axis.Position, Delta := 1.0E-9, Message := 'the new target');
+TEST_FINISHED();
+]]></ST>
+</Implementation>
+</Method>
+<Method Name="MoveAxisTo_That_Never_Starts_Is_Dropped" Id="{895777c4-b779-4969-b70e-dffccee62fc1}">
+<Declaration><![CDATA[// A move whose axis does not get Busy within 1 s is withdrawn from the axis, so that it cannot start later (#199). Real time, about 1 s.
+METHOD PRIVATE MoveAxisTo_That_Never_Starts_Is_Dropped
+VAR_INST
+	fbHmi		: BROTLib.FB_HmiGateway;
+	cabinet		: FB_CabinetStub;
+	axis		: FB_AxisStub(comm := 0);
+	bStarted	: BOOL;
+	tonWait		: TON;
+END_VAR
+]]></Declaration>
+<Implementation>
+<ST><![CDATA[TEST('MoveAxisTo_That_Never_Starts_Is_Dropped');
+IF NOT bStarted THEN
+	bStarted := TRUE;
+	cabinet.eMode := BROTLib.E_ControlMode.local;
+	Wire(fbHmi, cabinet, axis);
+	axis.Velocity := 7.0;
+	fbHmi.astAxisInfo[1].fMaintVelocity := 1.0;
+	fbHmi();
+	AssertTrue(Condition := fbHmi.MoveAxisTo(1, 5.0) = BROTLib.E_HmiResult.queued, Message := 'move queued');
+	fbHmi();
+	AssertTrue(Condition := axis.MoveAxis, Message := 'the axis has the request');
+	AssertEquals_LREAL(Expected := 1.0, Actual := axis.Velocity, Delta := 1.0E-9, Message := 'maintenance velocity');
+END_IF
+tonWait(IN := TRUE, PT := T#1S500MS);
+fbHmi();
+IF tonWait.Q THEN
+	AssertFalse(Condition := axis.MoveAxis, Message := 'the request is withdrawn');
+	AssertFalse(Condition := fbHmi.stStatus.aAxis[1].bHmiMoveActive, Message := 'the move is no longer followed');
+	AssertEquals_LREAL(Expected := 7.0, Actual := axis.Velocity, Delta := 1.0E-9, Message := 'velocity restored');
+	AssertTrue(Condition := fbHmi.MoveAxisTo(1, 5.0) = BROTLib.E_HmiResult.queued, Message := 'a new move is accepted');
+	TEST_FINISHED();
+END_IF
 ]]></ST>
 </Implementation>
 </Method>
