@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="F_AxisPowerHold" Id="{93c4a74f-5a5c-422f-8fb0-f0a86829e531}" SpecialFunc="None">
+    <Declaration><![CDATA[// Whether FB_Axis keeps the drive powered although Enable dropped: while a stop or a jog winds down. Switching the drive off
+// while the axis is still moving is an NC error (16#4260, "Controller enable"): the pendant releases the move button and,
+// a moment later, the enable button while the axis is still decelerating (BROTLib#194 for a running stop, the jog ramp
+// here). Pure logic, tested without an NC axis. Never powers a drive that is off (bReady), nothing to hold at standstill,
+// and an error of the stop ends the hold. The caller limits the hold in time.
+FUNCTION F_AxisPowerHold : BOOL
+VAR_INPUT
+	bEnable		: BOOL;	// the caller's Enable
+	bReady		: BOOL;	// the drive is powered (MC_Power.Status)
+	bStandStill	: BOOL;	// the axis is at standstill
+	bStopLocked	: BOOL;	// an MC_Stop is requested or running
+	bJogRamp	: BOOL;	// a jog was commanded and the axis has not come to a standstill since
+	bStopError	: BOOL;	// the MC_Stop failed
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[F_AxisPowerHold := NOT bEnable AND bReady AND NOT bStandStill AND (bStopLocked OR bJogRamp) AND NOT bStopError;
+]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

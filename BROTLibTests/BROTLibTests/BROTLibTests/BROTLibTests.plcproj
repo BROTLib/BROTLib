@@ -142,6 +142,9 @@
     <Compile Include="POUs\FB_CommandArbiter_Tests.TcPOU">
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="POUs\F_AxisPowerHold_Tests.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="POUs\F_HomeStopAbort_Tests.TcPOU">
       <SubType>Code</SubType>
     </Compile>

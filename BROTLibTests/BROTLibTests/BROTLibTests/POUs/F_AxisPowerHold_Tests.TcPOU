@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="F_AxisPowerHold_Tests" Id="{2cb44c29-7053-43ba-afe4-a82f2997d47c}" SpecialFunc="None">
+    <Declaration><![CDATA[// Tests for BROTLib.F_AxisPowerHold: the drive keeps its power while a stop or a jog winds down, also when Enable drops
+// (NC error 16#4260 otherwise).
+FUNCTION_BLOCK F_AxisPowerHold_Tests EXTENDS TcUnit.FB_TestSuite
+VAR
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[Stop_Winds_Down_Keeps_Power();
+Jog_Winds_Down_Keeps_Power();
+Enable_Held_Needs_No_Hold();
+Standstill_Releases_Power();
+Drive_Off_Is_Not_Powered();
+Moving_Without_Stop_Or_Jog_Is_Not_Held();
+Stop_Error_Ends_Hold();
+]]></ST>
+    </Implementation>
+    <Method Name="Stop_Winds_Down_Keeps_Power" Id="{a6b245fe-726e-44ed-88d0-ee3926b114d8}">
+      <Declaration><![CDATA[METHOD PRIVATE Stop_Winds_Down_Keeps_Power
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Stop_Winds_Down_Keeps_Power');
+AssertEquals_BOOL(Expected := TRUE, Actual := BROTLib.F_AxisPowerHold(bEnable := FALSE, bReady := TRUE, bStandStill := FALSE, bStopLocked := TRUE, bJogRamp := FALSE, bStopError := FALSE), Message := 'stop running');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Jog_Winds_Down_Keeps_Power" Id="{3ac9ba91-6838-4425-881e-8868fc3eb525}">
+      <Declaration><![CDATA[METHOD PRIVATE Jog_Winds_Down_Keeps_Power
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Jog_Winds_Down_Keeps_Power');
+AssertEquals_BOOL(Expected := TRUE, Actual := BROTLib.F_AxisPowerHold(bEnable := FALSE, bReady := TRUE, bStandStill := FALSE, bStopLocked := FALSE, bJogRamp := TRUE, bStopError := FALSE), Message := 'enable released while the jog ramps down');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Enable_Held_Needs_No_Hold" Id="{548c9925-5c68-4b02-a0dd-30b5f3be195a}">
+      <Declaration><![CDATA[METHOD PRIVATE Enable_Held_Needs_No_Hold
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Enable_Held_Needs_No_Hold');
+AssertEquals_BOOL(Expected := FALSE, Actual := BROTLib.F_AxisPowerHold(bEnable := TRUE, bReady := TRUE, bStandStill := FALSE, bStopLocked := FALSE, bJogRamp := TRUE, bStopError := FALSE), Message := 'Enable still high');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Standstill_Releases_Power" Id="{edbf6a92-a191-44a9-b7f2-78ec2e2d5349}">
+      <Declaration><![CDATA[METHOD PRIVATE Standstill_Releases_Power
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Standstill_Releases_Power');
+AssertEquals_BOOL(Expected := FALSE, Actual := BROTLib.F_AxisPowerHold(bEnable := FALSE, bReady := TRUE, bStandStill := TRUE, bStopLocked := FALSE, bJogRamp := TRUE, bStopError := FALSE), Message := 'axis at standstill');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Drive_Off_Is_Not_Powered" Id="{e5eb3cb9-72f3-472d-aea5-737f7a9a79c6}">
+      <Declaration><![CDATA[METHOD PRIVATE Drive_Off_Is_Not_Powered
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Drive_Off_Is_Not_Powered');
+AssertEquals_BOOL(Expected := FALSE, Actual := BROTLib.F_AxisPowerHold(bEnable := FALSE, bReady := FALSE, bStandStill := FALSE, bStopLocked := TRUE, bJogRamp := TRUE, bStopError := FALSE), Message := 'the drive is off (not ready)');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Moving_Without_Stop_Or_Jog_Is_Not_Held" Id="{0c346225-5e71-488a-956e-ae5294d4f87a}">
+      <Declaration><![CDATA[METHOD PRIVATE Moving_Without_Stop_Or_Jog_Is_Not_Held
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Moving_Without_Stop_Or_Jog_Is_Not_Held');
+AssertEquals_BOOL(Expected := FALSE, Actual := BROTLib.F_AxisPowerHold(bEnable := FALSE, bReady := TRUE, bStandStill := FALSE, bStopLocked := FALSE, bJogRamp := FALSE, bStopError := FALSE), Message := 'a move that is neither stop nor jog');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Stop_Error_Ends_Hold" Id="{ec12ecbc-94a9-42cb-b849-822ff1355e12}">
+      <Declaration><![CDATA[METHOD PRIVATE Stop_Error_Ends_Hold
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Stop_Error_Ends_Hold');
+AssertEquals_BOOL(Expected := FALSE, Actual := BROTLib.F_AxisPowerHold(bEnable := FALSE, bReady := TRUE, bStandStill := FALSE, bStopLocked := TRUE, bJogRamp := FALSE, bStopError := TRUE), Message := 'stop failed');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

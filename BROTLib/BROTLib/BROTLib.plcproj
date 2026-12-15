@@ -263,6 +263,9 @@
     <Compile Include="POUs\F_ExtSetpointActive.TcPOU">
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="POUs\F_AxisPowerHold.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="POUs\F_HomeStopAbort.TcPOU">
       <SubType>Code</SubType>
     </Compile>
