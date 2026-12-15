@@ -493,6 +493,15 @@ TYPE ST_HmiAxisInfo : STRUCT
 END_STRUCT END_TYPE
 ```
 
+### 5.3.1 Local power-on (MONET, contract 1.3)
+
+Where Local suspends the telescope control, the optional `ipLocalPowerOn : I_LocalPowerOn` offers one telescope-level
+action: `LocalPowerOn()` (Local, no pendant, maintainer role). It only arms; the implementation starts after a press of
+the cabinet Start button, so a remote browser cannot move the telescope by itself. While `Active`, every motion RPC is
+`rejected_busy`, a running jog or `MoveAxisTo` is released, `bTelescopeCommands` stays FALSE and `Stop()` aborts. The
+MQTT `power` verb stays refused on Local. Status: `bLocalPowerOn`, `bLocalPowerOnAvailable`, `bLocalPowerOnArmed`,
+`bLocalPowerOnActive`, `eLocalPowerOnBlock`. MONETcommon implements it in `FB_MonetLocalPowerOn`.
+
 ### 5.4 RPC methods
 
 Calling convention: 5.1.1. Every method carries `{attribute 'TcRpcEnable'}`, takes only elementary values (no interfaces, references or
@@ -966,7 +975,8 @@ the gateway instance (`PLC1.MAIN.Hmi`, 5.1.1) and uses its `::stStatus` and its 
 9. The gateway has one input per distinct subsystem kind; the telescope is wired once through `ipAltAz` or `ipRaDec`
    (implicit conversion to `I_Telescope`, mount type derived from which is wired). `__System.IQueryInterface` is not
    adopted (2.1).
-10. MONET Local stays manual mode with the automatic telescope control suspended (no MONETcommon change). In Local
+10. MONET Local stays manual mode with the automatic telescope control suspended (one exception, decided 2026-12-14:
+   the local power-on of 5.3.1, confirmed at the cabinet). In Local
    the HMI offers axis-level operations only (jog, home, enable, `MoveAxisTo`). Telescope-level commands are offered
    only where the telescope control runs in Local (IAG50cm), published as `bTelescopeCommands` (5.3) and enforced by
    the gateway. Telescope-level pointing on MONET stays with BROTgui/pyobs in Remote. (former O1)

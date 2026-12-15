@@ -19,7 +19,7 @@
     <Company>BROT</Company>
     <Released>false</Released>
     <Title>BROTLib</Title>
-    <ProjectVersion>0.32.0</ProjectVersion>
+    <ProjectVersion>0.33.0</ProjectVersion>
     <AllowChecksForLibrary>false</AllowChecksForLibrary>
     <POUsForPropertyAccessIncluded>false</POUsForPropertyAccessIncluded>
     <GlobalVersionStructureIncluded>false</GlobalVersionStructureIncluded>
@@ -85,6 +85,9 @@
     <Compile Include="Interfaces\I_SafetyDiagnostics.TcIO">
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="Interfaces\I_LocalPowerOn.TcIO">
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="Interfaces\I_TelescopeStatus.TcIO">
       <SubType>Code</SubType>
     </Compile>
@@ -144,6 +147,9 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="POUs\Hmi\E_HmiAxisRole.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="POUs\Hmi\E_LocalPowerOnBlock.TcDUT">
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="POUs\Hmi\E_HmiCommand.TcDUT">

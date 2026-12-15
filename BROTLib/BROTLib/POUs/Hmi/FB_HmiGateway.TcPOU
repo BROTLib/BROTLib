@@ -26,6 +26,7 @@ VAR_INPUT
 	ipNasmyth			: I_Nasmyth;
 	ipTelescopeStatus	: I_TelescopeStatus;	// optional, same object as ipAltAz/ipRaDec
 	ipSafety			: I_SafetyDiagnostics;	// optional
+	ipLocalPowerOn		: I_LocalPowerOn;		// optional: a power-on on Local where Local suspends the telescope (MONET)
 	bTelescopeRunsInLocal	: BOOL;				// project constant: TRUE where the telescope control runs with the switch on Local (IAG50cm),
 												//   FALSE where Local suspends it (MONETS, MONETN); replaced by NOT ipTelescopeStatus.Suspended where wired
 	tJogTimeout			: TIME := T#400MS;		// dead-man timeout: no Jog call for this long releases the jog (the HMI calls at least every 150 ms)
@@ -43,6 +44,7 @@ VAR
 	bSafetyError		: BOOL;
 	bMotionAllowed		: BOOL;					// Local AND NOT pendant AND cabinet assigned
 	bTelescopeCmds		: BOOL;					// telescope-level commands available
+	bPoweringLocal		: BOOL;					// ipLocalPowerOn.Active: only the stop direction is accepted
 	bConfigError		: BOOL;
 	eMount				: E_HmiMountType;
 	nAxes				: INT;					// axis slots in use, the focus included
@@ -125,6 +127,8 @@ ELSIF NOT bLocal THEN
 	_GateMotion := E_HmiResult.rejected_remote;
 ELSIF bPendant THEN
 	_GateMotion := E_HmiResult.rejected_pendant;
+ELSIF bPoweringLocal THEN
+	_GateMotion := E_HmiResult.rejected_busy;
 ELSE
 	_GateMotion := E_HmiResult.queued;
 END_IF
@@ -331,6 +335,24 @@ IF NOT (fRightAscension >= 0.0 AND fRightAscension <= 360.0 AND fDeclination >= 
 	RETURN;
 END_IF
 Track := _Post(nSlot := GVL_Hmi.SLOT_TELESCOPE, eCommand := E_HmiCommand.track, nAxis := 0, fA := fRightAscension, fB := fDeclination, bFlag := FALSE, nValue := 0);
+]]></ST>
+</Implementation>
+</Method>
+<Method Name="LocalPowerOn" Id="{64a11221-2395-4300-b701-85a217eacb74}">
+<Declaration><![CDATA[// Arms a power-on with the switch on Local (I_LocalPowerOn); it starts after the confirmation at the cabinet. Local.
+{attribute 'TcRpcEnable'}
+METHOD LocalPowerOn : E_HmiResult
+VAR_INPUT
+END_VAR
+]]></Declaration>
+<Implementation>
+<ST><![CDATA[LocalPowerOn := _GateMotion();
+IF LocalPowerOn = E_HmiResult.queued AND ipLocalPowerOn = 0 THEN
+	LocalPowerOn := E_HmiResult.rejected_absent;
+END_IF
+IF LocalPowerOn = E_HmiResult.queued THEN
+	LocalPowerOn := _Post(nSlot := GVL_Hmi.SLOT_TELESCOPE, eCommand := E_HmiCommand.local_power_on, nAxis := 0, fA := 0.0, fB := 0.0, bFlag := FALSE, nValue := 0);
+END_IF
 ]]></ST>
 </Implementation>
 </Method>
@@ -837,7 +859,12 @@ ELSE
 	bEstop := FALSE;
 	bSafetyError := FALSE;
 END_IF
-bMotionAllowed := bCabinet AND bLocal AND NOT bPendant;
+bPoweringLocal := FALSE;
+IF ipLocalPowerOn <> 0 THEN
+	bPoweringLocal := ipLocalPowerOn.Active;
+END_IF
+// a running local power-on owns the telescope: jog and moves are released like on a switch to Remote
+bMotionAllowed := bCabinet AND bLocal AND NOT bPendant AND NOT bPoweringLocal;
 bConfigError := FALSE;
 
 // mount type: derived from which telescope input is wired, never configured
@@ -989,6 +1016,10 @@ E_HmiCommand.track:
 	bOk := ipTelescope.Track(stReq.fA, stReq.fB);
 E_HmiCommand.reset:
 	bOk := ipTelescope.Reset();
+E_HmiCommand.local_power_on:
+	IF ipLocalPowerOn <> 0 THEN
+		bOk := ipLocalPowerOn.Request();
+	END_IF
 E_HmiCommand.stop:
 	// stops the telescope and the focus, releases the HMI jog and stops the HMI moves
 	IF ipTelescope <> 0 THEN
@@ -1325,6 +1356,20 @@ stStatus.bSafetyError := bSafetyError;
 stStatus.bPendantActive := bPendant;
 stStatus.bHmiMotionAllowed := bMotionAllowed;
 stStatus.bTelescopeCommands := bTelescopeCmds;
+
+// local power-on
+stStatus.bLocalPowerOn := ipLocalPowerOn <> 0;
+IF ipLocalPowerOn <> 0 THEN
+	stStatus.bLocalPowerOnAvailable := ipLocalPowerOn.Available;
+	stStatus.bLocalPowerOnArmed := ipLocalPowerOn.Armed;
+	stStatus.bLocalPowerOnActive := ipLocalPowerOn.Active;
+	stStatus.eLocalPowerOnBlock := ipLocalPowerOn.Block;
+ELSE
+	stStatus.bLocalPowerOnAvailable := FALSE;
+	stStatus.bLocalPowerOnArmed := FALSE;
+	stStatus.bLocalPowerOnActive := FALSE;
+	stStatus.eLocalPowerOnBlock := E_LocalPowerOnBlock.none;
+END_IF
 
 // telescope
 stStatus.eMountType := eMount;
