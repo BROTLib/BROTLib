@@ -19,6 +19,7 @@ VAR_INPUT
 	Roof			: I_Roof;
 	MirrorCovers	: I_MirrorCovers;
 	Cabinet			: I_Cabinet;	// optional: with the switch on Local the motion and reset verbs are refused (F_MqttVerbIsMotion); unassigned accepts everything
+	PointingSetup	: I_PointingSetup;	// optional: the telescope that takes a pointing model set (pm_* fields); unassigned refuses them
 END_VAR
 VAR_OUTPUT
 	bConnected    	: BOOL := FALSE;

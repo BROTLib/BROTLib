@@ -1,0 +1,410 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="FB_PointingModelTerms_Tests" Id="{ca718475-8d8e-4598-ac1e-0581bdadbb37}" SpecialFunc="None">
+    <Declaration><![CDATA[// Tests for the runtime side of the pointing models: the term table of BROTLib.FB_BaseAltAzPointingModel (ApplyTerms,
+// TermSet, ResetToDefault), that the 9-term model gives the same bits as before the interfaces (frozen copies
+// FB_PointingModel*Legacy), and a second model with terms and formulas of its own (FB_PointingModelStub).
+// The formulas of the 9 terms are in FB_PointingModel_Tests.
+FUNCTION_BLOCK FB_PointingModelTerms_Tests EXTENDS TcUnit.FB_TestSuite
+VAR
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[TermSet_Lists_The_Nine_Terms();
+ApplyTerms_Replaces_All_Terms();
+ApplyTerms_Takes_Any_Order();
+ApplyTerms_Refuses_Unknown_Term();
+ApplyTerms_Refuses_Missing_Term();
+ApplyTerms_Refuses_Duplicate_Term();
+ApplyTerms_Checks_The_Limit();
+ApplyTerms_Refuses_NaN_And_Infinity();
+ApplyTerms_Checks_The_Model_Type();
+ResetToDefault_Restores_The_Init_Values();
+Bit_Identical_To_Before_MONET_N();
+Bit_Identical_To_Before_MONET_S();
+Other_Model_With_Own_Terms_And_Formulas();
+]]></ST>
+    </Implementation>
+    <Method Name="TermSet_Lists_The_Nine_Terms" Id="{9b4d0164-76c5-4b6d-a72f-4493a0ea3221}">
+      <Declaration><![CDATA[METHOD PRIVATE TermSet_Lists_The_Nine_Terms
+VAR
+	fbModel		: BROTLib.FB_PointingModelForward(
+					AOFF := 0.1, BNP := 0.02, AN_A := 0.03, AE_A := -0.04, NPAE := 0.05,
+					EOFF := -0.06, AN_E := 0.07, AE_E := -0.08, TF := 0.09);
+	stSet		: BROTLib.ST_PointingTermSet;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('TermSet_Lists_The_Nine_Terms');
+stSet := fbModel.TermSet;
+AssertEquals_STRING(Expected := 'ALTAZ9', Actual := stSet.sModelType, Message := 'model type');
+AssertEquals_STRING(Expected := '', Actual := stSet.sModelId, Message := 'the built-in values have no id');
+AssertEquals_UINT(Expected := 9, Actual := stSet.nTerms, Message := 'nine terms');
+AssertEquals_STRING(Expected := 'AOFF', Actual := stSet.aTerms[1].sName, Message := 'first term');
+AssertEquals_STRING(Expected := 'BNP', Actual := stSet.aTerms[2].sName, Message := 'second term');
+AssertEquals_STRING(Expected := 'TF', Actual := stSet.aTerms[9].sName, Message := 'last term');
+AssertEquals_LREAL(Expected := 0.02, Actual := stSet.aTerms[2].fValue, Delta := 0.0, Message := 'BNP value of FB_init');
+AssertEquals_LREAL(Expected := 0.09, Actual := stSet.aTerms[9].fValue, Delta := 0.0, Message := 'TF value of FB_init');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="ApplyTerms_Replaces_All_Terms" Id="{c82575bb-dd79-404e-9c51-08d8ef87b10f}">
+      <Declaration><![CDATA[METHOD PRIVATE ApplyTerms_Replaces_All_Terms
+VAR
+	fbModel		: BROTLib.FB_PointingModelForward(
+					AOFF := 0.1, BNP := 0.02, AN_A := 0.03, AE_A := -0.04, NPAE := 0.05,
+					EOFF := -0.06, AN_E := 0.07, AE_E := -0.08, TF := 0.09);
+	stSet		: BROTLib.ST_PointingTermSet;
+	eResult		: BROTLib.E_PointingReject;
+	sTerm		: STRING(15);
+	i			: UINT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('ApplyTerms_Replaces_All_Terms');
+stSet := fbModel.TermSet;
+FOR i := 1 TO 9 DO
+	stSet.aTerms[i].fValue := 0.0;
+END_FOR
+stSet.aTerms[1].fValue := 0.25;		// AOFF
+stSet.sModelId := 'fit-1';
+eResult := fbModel.ApplyTerms(stSet := stSet, sTerm => sTerm);
+AssertTrue(Condition := eResult = BROTLib.E_PointingReject.none, Message := 'a complete set is accepted');
+fbModel(fAzimuth := 10.0, fElevation := 20.0);
+AssertEquals_LREAL(Expected := 0.25, Actual := fbModel.fAzimuthOffset, Delta := 1.0E-12, Message := 'the body uses the new values');
+AssertEquals_LREAL(Expected := 0.0, Actual := fbModel.fElevationOffset, Delta := 1.0E-15, Message := 'old elevation terms are gone');
+stSet := fbModel.TermSet;
+AssertEquals_STRING(Expected := 'fit-1', Actual := stSet.sModelId, Message := 'id of the active set');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="ApplyTerms_Takes_Any_Order" Id="{7428f9f8-7a95-4827-8d39-2107ddc06b7a}">
+      <Declaration><![CDATA[METHOD PRIVATE ApplyTerms_Takes_Any_Order
+VAR
+	fbModel		: BROTLib.FB_PointingModelForward(
+					AOFF := 0.1, BNP := 0.02, AN_A := 0.03, AE_A := -0.04, NPAE := 0.05,
+					EOFF := -0.06, AN_E := 0.07, AE_E := -0.08, TF := 0.09);
+	stSet		: BROTLib.ST_PointingTermSet;
+	eResult		: BROTLib.E_PointingReject;
+	sTerm		: STRING(15);
+	stReversed	: BROTLib.ST_PointingTermSet;
+	i			: UINT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('ApplyTerms_Takes_Any_Order');
+stSet := fbModel.TermSet;
+stReversed := stSet;
+FOR i := 1 TO 9 DO
+	stReversed.aTerms[i] := stSet.aTerms[10 - i];
+END_FOR
+eResult := fbModel.ApplyTerms(stSet := stReversed, sTerm => sTerm);
+AssertTrue(Condition := eResult = BROTLib.E_PointingReject.none, Message := 'order does not matter');
+stSet := fbModel.TermSet;
+AssertEquals_LREAL(Expected := 0.1, Actual := stSet.aTerms[1].fValue, Delta := 0.0, Message := 'AOFF stays in its row');
+AssertEquals_LREAL(Expected := 0.09, Actual := stSet.aTerms[9].fValue, Delta := 0.0, Message := 'TF stays in its row');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="ApplyTerms_Refuses_Unknown_Term" Id="{0d57c5a9-ca89-4820-8245-0b26d621bbb6}">
+      <Declaration><![CDATA[METHOD PRIVATE ApplyTerms_Refuses_Unknown_Term
+VAR
+	fbModel		: BROTLib.FB_PointingModelForward(
+					AOFF := 0.1, BNP := 0.02, AN_A := 0.03, AE_A := -0.04, NPAE := 0.05,
+					EOFF := -0.06, AN_E := 0.07, AE_E := -0.08, TF := 0.09);
+	stSet		: BROTLib.ST_PointingTermSet;
+	eResult		: BROTLib.E_PointingReject;
+	sTerm		: STRING(15);
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('ApplyTerms_Refuses_Unknown_Term');
+stSet := fbModel.TermSet;
+stSet.aTerms[1].fValue := 0.5;
+stSet.aTerms[9].sName := 'tf';		// names are case sensitive
+eResult := fbModel.ApplyTerms(stSet := stSet, sTerm => sTerm);
+AssertTrue(Condition := eResult = BROTLib.E_PointingReject.unknown_term, Message := 'unknown name');
+AssertEquals_STRING(Expected := 'tf', Actual := sTerm, Message := 'names the term');
+stSet := fbModel.TermSet;
+AssertEquals_LREAL(Expected := 0.1, Actual := stSet.aTerms[1].fValue, Delta := 0.0, Message := 'old set kept, AOFF unchanged');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="ApplyTerms_Refuses_Missing_Term" Id="{6e32c60c-3066-49d4-8314-e6fba83e1ea6}">
+      <Declaration><![CDATA[METHOD PRIVATE ApplyTerms_Refuses_Missing_Term
+VAR
+	fbModel		: BROTLib.FB_PointingModelForward(
+					AOFF := 0.1, BNP := 0.02, AN_A := 0.03, AE_A := -0.04, NPAE := 0.05,
+					EOFF := -0.06, AN_E := 0.07, AE_E := -0.08, TF := 0.09);
+	stSet		: BROTLib.ST_PointingTermSet;
+	eResult		: BROTLib.E_PointingReject;
+	sTerm		: STRING(15);
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('ApplyTerms_Refuses_Missing_Term');
+stSet := fbModel.TermSet;
+stSet.aTerms[1].fValue := 0.5;
+stSet.nTerms := 8;
+eResult := fbModel.ApplyTerms(stSet := stSet, sTerm => sTerm);
+AssertTrue(Condition := eResult = BROTLib.E_PointingReject.missing_term, Message := 'TF is missing');
+AssertEquals_STRING(Expected := 'TF', Actual := sTerm, Message := 'names the term');
+stSet := fbModel.TermSet;
+AssertEquals_LREAL(Expected := 0.1, Actual := stSet.aTerms[1].fValue, Delta := 0.0, Message := 'old set kept, AOFF unchanged');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="ApplyTerms_Refuses_Duplicate_Term" Id="{1b6fe7f1-f71a-4945-b96b-14b5475b7106}">
+      <Declaration><![CDATA[METHOD PRIVATE ApplyTerms_Refuses_Duplicate_Term
+VAR
+	fbModel		: BROTLib.FB_PointingModelForward(
+					AOFF := 0.1, BNP := 0.02, AN_A := 0.03, AE_A := -0.04, NPAE := 0.05,
+					EOFF := -0.06, AN_E := 0.07, AE_E := -0.08, TF := 0.09);
+	stSet		: BROTLib.ST_PointingTermSet;
+	eResult		: BROTLib.E_PointingReject;
+	sTerm		: STRING(15);
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('ApplyTerms_Refuses_Duplicate_Term');
+stSet := fbModel.TermSet;
+stSet.aTerms[9].sName := 'AOFF';
+eResult := fbModel.ApplyTerms(stSet := stSet, sTerm => sTerm);
+AssertTrue(Condition := eResult = BROTLib.E_PointingReject.duplicate_term, Message := 'AOFF twice');
+AssertEquals_STRING(Expected := 'AOFF', Actual := sTerm, Message := 'names the term');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="ApplyTerms_Checks_The_Limit" Id="{3ee418c5-2827-4ca6-86a3-c6be864738ce}">
+      <Declaration><![CDATA[METHOD PRIVATE ApplyTerms_Checks_The_Limit
+VAR
+	fbModel		: BROTLib.FB_PointingModelForward(
+					AOFF := 0.1, BNP := 0.02, AN_A := 0.03, AE_A := -0.04, NPAE := 0.05,
+					EOFF := -0.06, AN_E := 0.07, AE_E := -0.08, TF := 0.09);
+	stSet		: BROTLib.ST_PointingTermSet;
+	eResult		: BROTLib.E_PointingReject;
+	sTerm		: STRING(15);
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('ApplyTerms_Checks_The_Limit');
+stSet := fbModel.TermSet;
+stSet.aTerms[2].fValue := 2.0;
+eResult := fbModel.ApplyTerms(stSet := stSet, sTerm => sTerm);
+AssertTrue(Condition := eResult = BROTLib.E_PointingReject.none, Message := 'the limit itself is accepted');
+stSet.aTerms[2].fValue := -2.001;
+eResult := fbModel.ApplyTerms(stSet := stSet, sTerm => sTerm);
+AssertTrue(Condition := eResult = BROTLib.E_PointingReject.out_of_range, Message := 'below -limit');
+AssertEquals_STRING(Expected := 'BNP', Actual := sTerm, Message := 'names the term');
+stSet := fbModel.TermSet;
+AssertEquals_LREAL(Expected := 2.0, Actual := stSet.aTerms[2].fValue, Delta := 0.0, Message := 'old set kept');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="ApplyTerms_Refuses_NaN_And_Infinity" Id="{838faffe-cc9e-493b-b374-55cf05f15920}">
+      <Declaration><![CDATA[METHOD PRIVATE ApplyTerms_Refuses_NaN_And_Infinity
+VAR
+	fbModel		: BROTLib.FB_PointingModelForward(
+					AOFF := 0.1, BNP := 0.02, AN_A := 0.03, AE_A := -0.04, NPAE := 0.05,
+					EOFF := -0.06, AN_E := 0.07, AE_E := -0.08, TF := 0.09);
+	stSet		: BROTLib.ST_PointingTermSet;
+	eResult		: BROTLib.E_PointingReject;
+	sTerm		: STRING(15);
+	nBits		: ULINT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('ApplyTerms_Refuses_NaN_And_Infinity');
+stSet := fbModel.TermSet;
+nBits := 16#7FF8000000000000;		// NaN; only copied, never compared
+MEMCPY(ADR(stSet.aTerms[3].fValue), ADR(nBits), SIZEOF(nBits));
+eResult := fbModel.ApplyTerms(stSet := stSet, sTerm => sTerm);
+AssertTrue(Condition := eResult = BROTLib.E_PointingReject.out_of_range, Message := 'NaN');
+nBits := 16#7FF0000000000000;		// +infinity
+MEMCPY(ADR(stSet.aTerms[3].fValue), ADR(nBits), SIZEOF(nBits));
+eResult := fbModel.ApplyTerms(stSet := stSet, sTerm => sTerm);
+AssertTrue(Condition := eResult = BROTLib.E_PointingReject.out_of_range, Message := 'infinity');
+stSet := fbModel.TermSet;
+AssertEquals_LREAL(Expected := 0.03, Actual := stSet.aTerms[3].fValue, Delta := 0.0, Message := 'old set kept');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="ApplyTerms_Checks_The_Model_Type" Id="{f5e4cf09-d5cb-423d-a040-4c8916cee51d}">
+      <Declaration><![CDATA[METHOD PRIVATE ApplyTerms_Checks_The_Model_Type
+VAR
+	fbModel		: BROTLib.FB_PointingModelForward(
+					AOFF := 0.1, BNP := 0.02, AN_A := 0.03, AE_A := -0.04, NPAE := 0.05,
+					EOFF := -0.06, AN_E := 0.07, AE_E := -0.08, TF := 0.09);
+	stSet		: BROTLib.ST_PointingTermSet;
+	eResult		: BROTLib.E_PointingReject;
+	sTerm		: STRING(15);
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('ApplyTerms_Checks_The_Model_Type');
+stSet := fbModel.TermSet;
+stSet.sModelType := 'STUB2';
+eResult := fbModel.ApplyTerms(stSet := stSet, sTerm => sTerm);
+AssertTrue(Condition := eResult = BROTLib.E_PointingReject.wrong_model, Message := 'set of another model');
+stSet.sModelType := '';
+eResult := fbModel.ApplyTerms(stSet := stSet, sTerm => sTerm);
+AssertTrue(Condition := eResult = BROTLib.E_PointingReject.none, Message := 'a set without type, as from a client');
+stSet.nTerms := 33;
+eResult := fbModel.ApplyTerms(stSet := stSet, sTerm => sTerm);
+AssertTrue(Condition := eResult = BROTLib.E_PointingReject.wrong_model, Message := 'more terms than the set holds');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="ResetToDefault_Restores_The_Init_Values" Id="{2f069373-40c4-4287-9720-1268d8727351}">
+      <Declaration><![CDATA[METHOD PRIVATE ResetToDefault_Restores_The_Init_Values
+VAR
+	fbModel		: BROTLib.FB_PointingModelForward(
+					AOFF := 0.1, BNP := 0.02, AN_A := 0.03, AE_A := -0.04, NPAE := 0.05,
+					EOFF := -0.06, AN_E := 0.07, AE_E := -0.08, TF := 0.09);
+	stSet		: BROTLib.ST_PointingTermSet;
+	eResult		: BROTLib.E_PointingReject;
+	sTerm		: STRING(15);
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('ResetToDefault_Restores_The_Init_Values');
+stSet := fbModel.TermSet;
+stSet.aTerms[1].fValue := 0.5;
+stSet.sModelId := 'fit-2';
+eResult := fbModel.ApplyTerms(stSet := stSet, sTerm => sTerm);
+fbModel.ResetToDefault();
+stSet := fbModel.TermSet;
+AssertEquals_LREAL(Expected := 0.1, Actual := stSet.aTerms[1].fValue, Delta := 0.0, Message := 'AOFF of FB_init');
+AssertEquals_STRING(Expected := '', Actual := stSet.sModelId, Message := 'no id any more');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Bit_Identical_To_Before_MONET_N" Id="{3d192d2e-2c56-49f7-9ed3-e501a68ad376}">
+      <Declaration><![CDATA[METHOD PRIVATE Bit_Identical_To_Before_MONET_N
+VAR
+	fbNew		: BROTLib.FB_PointingModelForward(AOFF := 0.0, BNP := 0.41799581014823517, AN_A := -0.0005399238415356825, AE_A := 0.0010943700155200701, NPAE := 0.3540915955287274, EOFF := 0.0, AN_E := -0.0015387935505830619, AE_E := 0.0028384915610841777, TF := 0.07539398326327973);
+	fbOld		: FB_PointingModelForwardLegacy(AOFF := 0.0, BNP := 0.41799581014823517, AN_A := -0.0005399238415356825, AE_A := 0.0010943700155200701, NPAE := 0.3540915955287274, EOFF := 0.0, AN_E := -0.0015387935505830619, AE_E := 0.0028384915610841777, TF := 0.07539398326327973);
+	fbOldInv	: FB_PointingModelInversionLegacy(fbPointing := fbOld);
+	aAz			: ARRAY[1..5] OF LREAL := [0.0, 15.0, 100.0, 200.0, 330.0];
+	aEl			: ARRAY[1..5] OF LREAL := [5.0, 45.0, 80.0, 89.0, 89.95];
+	iAz, iEl	: INT;
+	fAz, fEl	: LREAL;
+	fInvAz, fInvEl	: LREAL;
+	nForward	: UINT;		// differences, one assert each instead of 25 x 4
+	nInverse	: UINT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Bit_Identical_To_Before_MONET_N');
+FOR iAz := 1 TO 5 DO
+	FOR iEl := 1 TO 5 DO
+		fbOld(fAzimuth := aAz[iAz], fElevation := aEl[iEl]);
+		fbNew.Forward(fAzimuth := aAz[iAz], fElevation := aEl[iEl], fAzimuthOffset => fAz, fElevationOffset => fEl);
+		IF fAz <> fbOld.fAzimuthOffset OR fEl <> fbOld.fElevationOffset THEN
+			nForward := nForward + 1;
+		END_IF
+		fbOldInv(fAzimuth := aAz[iAz], fElevation := aEl[iEl]);
+		fbNew.Inverse(fAzimuth := aAz[iAz], fElevation := aEl[iEl], fAzimuthOffset => fInvAz, fElevationOffset => fInvEl);
+		IF fInvAz <> fbOldInv.fAzimuthOffset OR fInvEl <> fbOldInv.fElevationOffset THEN
+			nInverse := nInverse + 1;
+		END_IF
+	END_FOR
+END_FOR
+AssertEquals_UINT(Expected := 0, Actual := nForward, Message := 'Forward: points that differ from the old block');
+AssertEquals_UINT(Expected := 0, Actual := nInverse, Message := 'Inverse: points that differ from the old inversion');
+// the comparison is not between zeros
+AssertTrue(Condition := ABS(fAz) > 0.01, Message := 'non-trivial azimuth offset');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Bit_Identical_To_Before_MONET_S" Id="{b075601d-a809-4c12-96b8-91736aba1db0}">
+      <Declaration><![CDATA[METHOD PRIVATE Bit_Identical_To_Before_MONET_S
+VAR
+	fbNew		: BROTLib.FB_PointingModelForward(AOFF := -0.006778523308102358, BNP := 0.030459575443670728, AN_A := -0.013961935190411667, AE_A := -0.01036163798027645, NPAE := 0.0017131069293910839, EOFF := 0.04040337399598415, AN_E := -0.011190631316106092, AE_E := -0.009741636951375865, TF := 0.06450337748465318);
+	fbOld		: FB_PointingModelForwardLegacy(AOFF := -0.006778523308102358, BNP := 0.030459575443670728, AN_A := -0.013961935190411667, AE_A := -0.01036163798027645, NPAE := 0.0017131069293910839, EOFF := 0.04040337399598415, AN_E := -0.011190631316106092, AE_E := -0.009741636951375865, TF := 0.06450337748465318);
+	fbOldInv	: FB_PointingModelInversionLegacy(fbPointing := fbOld);
+	aAz			: ARRAY[1..5] OF LREAL := [0.0, 15.0, 100.0, 200.0, 330.0];
+	aEl			: ARRAY[1..5] OF LREAL := [5.0, 45.0, 80.0, 89.0, 89.95];
+	iAz, iEl	: INT;
+	fAz, fEl	: LREAL;
+	fInvAz, fInvEl	: LREAL;
+	nForward	: UINT;		// differences, one assert each instead of 25 x 4
+	nInverse	: UINT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Bit_Identical_To_Before_MONET_S');
+FOR iAz := 1 TO 5 DO
+	FOR iEl := 1 TO 5 DO
+		fbOld(fAzimuth := aAz[iAz], fElevation := aEl[iEl]);
+		fbNew.Forward(fAzimuth := aAz[iAz], fElevation := aEl[iEl], fAzimuthOffset => fAz, fElevationOffset => fEl);
+		IF fAz <> fbOld.fAzimuthOffset OR fEl <> fbOld.fElevationOffset THEN
+			nForward := nForward + 1;
+		END_IF
+		fbOldInv(fAzimuth := aAz[iAz], fElevation := aEl[iEl]);
+		fbNew.Inverse(fAzimuth := aAz[iAz], fElevation := aEl[iEl], fAzimuthOffset => fInvAz, fElevationOffset => fInvEl);
+		IF fInvAz <> fbOldInv.fAzimuthOffset OR fInvEl <> fbOldInv.fElevationOffset THEN
+			nInverse := nInverse + 1;
+		END_IF
+	END_FOR
+END_FOR
+AssertEquals_UINT(Expected := 0, Actual := nForward, Message := 'Forward: points that differ from the old block');
+AssertEquals_UINT(Expected := 0, Actual := nInverse, Message := 'Inverse: points that differ from the old inversion');
+// the comparison is not between zeros
+AssertTrue(Condition := ABS(fAz) > 0.01, Message := 'non-trivial azimuth offset');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Other_Model_With_Own_Terms_And_Formulas" Id="{1f422cbc-f084-4d29-bd3c-95a9f277d996}">
+      <Declaration><![CDATA[METHOD PRIVATE Other_Model_With_Own_Terms_And_Formulas
+VAR
+	fbStub		: FB_PointingModelStub;
+	ipModel		: BROTLib.I_AltAzPointingModel;
+	stSet		: BROTLib.ST_PointingTermSet;
+	eResult		: BROTLib.E_PointingReject;
+	sTerm		: STRING(15);
+	fAz, fEl	: LREAL;
+	fInvAz, fInvEl	: LREAL;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Other_Model_With_Own_Terms_And_Formulas');
+ipModel := fbStub;
+stSet := ipModel.TermSet;
+AssertEquals_STRING(Expected := 'STUB2', Actual := stSet.sModelType, Message := 'its own type');
+AssertEquals_UINT(Expected := 2, Actual := stSet.nTerms, Message := 'its own terms');
+AssertEquals_STRING(Expected := 'BEND', Actual := stSet.aTerms[2].sName, Message := 'its own names');
+stSet.aTerms[1].fValue := 0.5;	// SCALE
+stSet.aTerms[2].fValue := 0.2;	// BEND
+eResult := ipModel.ApplyTerms(stSet := stSet, sTerm => sTerm);
+AssertTrue(Condition := eResult = BROTLib.E_PointingReject.none, Message := 'accepted');
+ipModel.Forward(fAzimuth := 90.0, fElevation := 60.0, fAzimuthOffset => fAz, fElevationOffset => fEl);
+AssertEquals_LREAL(Expected := 0.5, Actual := fAz, Delta := 1.0E-12, Message := 'SCALE * sin(90)');
+AssertEquals_LREAL(Expected := 0.05, Actual := fEl, Delta := 1.0E-12, Message := 'BEND * cos(60)^2');
+// the inversion of the base works on its formulas too
+ipModel.Inverse(fAzimuth := 90.0, fElevation := 60.0, fAzimuthOffset => fInvAz, fElevationOffset => fInvEl);
+ipModel.Forward(fAzimuth := 90.0 - fInvAz, fElevation := 60.0 - fInvEl, fAzimuthOffset => fAz, fElevationOffset => fEl);
+AssertEquals_LREAL(Expected := fInvAz, Actual := fAz, Delta := 1.0E-9, Message := 'azimuth fixed point');
+AssertEquals_LREAL(Expected := fInvEl, Actual := fEl, Delta := 1.0E-9, Message := 'elevation fixed point');
+// and its own limit applies (0.5 for BEND)
+stSet.aTerms[2].fValue := 0.6;
+eResult := ipModel.ApplyTerms(stSet := stSet, sTerm => sTerm);
+AssertTrue(Condition := eResult = BROTLib.E_PointingReject.out_of_range, Message := 'limit of BEND');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

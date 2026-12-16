@@ -6,6 +6,7 @@ VAR_INPUT
 	nLogPerCycle	: UINT := 5;	// log lines sent per cycle while the broker is connected; 0 = none
 	tWeatherTimeout	: TIME := T#10M;	// a weather field without a new value for this long becomes invalid (the publisher sends every 60 s and drops readings older than 300 s)
 	tRefusalRepeat	: TIME := T#5S;	// the same command refusal goes to the log topic at most once in this time; T#0S = every time
+	tPointingSetTimeout	: TIME := T#60S;	// a collected pointing set without pm_apply for this long is dropped
 END_VAR
 VAR_OUTPUT
 	logFailed	: INT := 0;	// _DrainLog: fbMqttClient.Publish() returned FALSE; counts attempts, the line stays in the queue and is sent again (#130)
@@ -33,6 +34,11 @@ VAR
 	bTemperatureReceived	: BOOL;
 	bPressureReceived		: BOOL;
 	bHumidityReceived		: BOOL;
+	// The pointing model set being collected from pm_<term> and pm_id fields (several messages), until pm_apply.
+	stPointingSet			: ST_PointingTermSet;
+	tonPointingStale		: TON;
+	bPointingReceived		: BOOL;
+	bPayloadCut				: BOOL;		// the message fills the whole buffer and may be cut in the middle of a number
 	tonTemperatureStale	: TON;
 	tonPressureStale		: TON;
 	tonHumidityStale		: TON;
@@ -42,7 +48,8 @@ END_VAR
       <ST><![CDATA[SUPER^();
 
 _DrainLog();
-_UpdateWeather();]]></ST>
+_UpdateWeather();
+_UpdatePointing();]]></ST>
     </Implementation>
     <Method Name="_UpdateWeather" Id="{c6a1975e-6137-4d49-aa91-4de3d592ba14}">
       <Declaration><![CDATA[// Runs every cycle (body): ages the three weather fields and pushes the snapshot to the telescope. A field that got no
@@ -107,8 +114,13 @@ END_VAR]]></Declaration>
 // Fields separated by spaces instead of commas are dropped by the parser (BROTLib#79): the warning is logged in the
 // data pass and track/slew of that message are not run, since they would use a half-applied target.
 // Everything that is refused goes through _Refuse, so the sender sees it on the log topic.
+// GetPayload cuts a longer message at the 255 characters of the buffer; no pm_* field of such a message is taken.
+bPayloadCut := LEN(sPayloadRcv) >= 255;
 IF NOT _DispatchPass(sPayloadRcv := sPayloadRcv, bVerbPass := FALSE) THEN
 	_DispatchPass(sPayloadRcv := sPayloadRcv, bVerbPass := TRUE);
+ELSIF FIND(sPayloadRcv, 'pm_') > 0 THEN
+	// part of this message was ignored (spaces instead of commas): do not let a half collected set be applied
+	_ClearPointingSet();
 END_IF
 ]]></ST>
       </Implementation>
@@ -136,6 +148,8 @@ IF Cabinet <> 0 AND_THEN Cabinet.ControlMode = E_ControlMode.local AND_THEN F_Mq
 	ELSIF parameter = 'slew' THEN
 		AltAz.Azimuth := GVL_Math.LREAL_MIN;
 		AltAz.Altitude := GVL_Math.LREAL_MIN;
+	ELSIF parameter = 'pm_apply' THEN
+		_ClearPointingSet();
 	END_IF
 	_Refuse(sReason := CONCAT(CONCAT('MQTT ', parameter), ' refused: cabinet switch on Local'), sDetail := '');
 	RETURN;
@@ -313,6 +327,8 @@ ELSIF parameter = 'hourangleoffset' AND RaDecTelescope <> 0 THEN
 	IF _ParseLREAL(parameter := parameter, value := value, fMin := -10.0, fMax := 10.0, fValue => fValue) THEN
 		RaDecTelescope.HourAngleOffset := fValue;
 	END_IF
+ELSIF LEFT(parameter, 3) = 'pm_' AND PointingSetup <> 0 THEN
+	_ApplyPointingField(parameter := parameter, value := value, sPayloadRcv := sPayloadRcv);
 ELSE
 	// unknown parameter, or a command for a device this telescope does not have
 	_Refuse(sReason := CONCAT(CONCAT('MQTT ', parameter), ' refused: not understood or no such device'), sDetail := sPayloadRcv);
@@ -430,7 +446,8 @@ END_IF
     </Method>
     <Method Name="_DispatchPass" Id="{7e928bbe-332a-4f98-8267-b812825faa63}">
       <Declaration><![CDATA[// Walks the parameter=value pairs of a payload via FB_InfluxMessage.remaining and applies the ones that belong to
-// this pass: bVerbPass FALSE applies everything except track/slew, TRUE applies only track/slew. Running the
+// this pass: bVerbPass FALSE applies everything except the verbs that use data fields (track, slew, pm_apply, pm_reset),
+// TRUE applies only those. Running the
 // data pass first means track/slew always see the coordinates of the SAME message (any field order), and a
 // single-field message behaves exactly as before. At most MAX_FIELDS pairs are walked per message.
 // Returns TRUE (data pass only) when text after a space was ignored and logged, see BROTLib#79.
@@ -467,7 +484,8 @@ WHILE sNext <> '' AND nFields < MAX_FIELDS DO
 		_Refuse(sReason := 'MQTT command: fields must be separated by commas, ignored',
 			sDetail := CONCAT(influxMessage.trailing, ' (track/slew of this message not run)'));
 	END_IF
-	bVerb := influxMessage.parameter = 'track' OR influxMessage.parameter = 'slew';
+	bVerb := influxMessage.parameter = 'track' OR influxMessage.parameter = 'slew'
+		OR influxMessage.parameter = 'pm_apply' OR influxMessage.parameter = 'pm_reset';
 	IF bVerb = bVerbPass THEN
 		_ApplyField(parameter := influxMessage.parameter, value := influxMessage.value, sPayloadRcv := sPayloadRcv);
 	END_IF
@@ -825,6 +843,117 @@ END_VAR
 	END_IF
 END_IF
 logQueued := fbLogQueue.nCount;
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_ApplyPointingField" Id="{318d5df7-3aff-4221-b79e-d0972ec68d56}">
+      <Declaration><![CDATA[// One pm_* field. pm_<term> and pm_id collect a set over any number of messages (names as in the model, case
+// sensitive); pm_apply=1 hands it to the telescope, which applies all of it or nothing; pm_reset=1 goes back to the
+// built-in values. A set is dropped after it was handed over, after a rejected value and after tPointingSetTimeout.
+METHOD PRIVATE _ApplyPointingField
+VAR_INPUT
+	parameter		: STRING(255);
+	value			: STRING(255);
+	sPayloadRcv		: STRING(255);	// the whole payload, only for the log messages
+END_VAR
+VAR
+	sName			: STRING(255);
+	sTerm			: STRING(15);
+	fValue			: LREAL;
+	i				: UINT;
+	nRow			: UINT;
+	eResult			: E_PointingReject;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF bPayloadCut THEN
+	_ClearPointingSet();
+	_Refuse(sReason := 'MQTT pointing field refused: the message fills the buffer and may be cut', sDetail := parameter);
+	RETURN;
+END_IF
+
+IF parameter = 'pm_apply' OR parameter = 'pm_reset' THEN
+	IF value <> '1' THEN
+		_Refuse(sReason := CONCAT(CONCAT('MQTT ', parameter), ' refused: unrecognized value (want 1)'), sDetail := sPayloadRcv);
+	ELSIF parameter = 'pm_apply' AND stPointingSet.nTerms = 0 THEN
+		// also the second delivery of a QoS 1 message
+		_Refuse(sReason := 'MQTT pm_apply refused: no terms collected', sDetail := '');
+	ELSE
+		IF parameter = 'pm_apply' THEN
+			eResult := PointingSetup.ApplyPointing(stSet := stPointingSet, sTerm => sTerm);
+		ELSE
+			eResult := PointingSetup.ResetPointing();
+		END_IF
+		IF eResult <> E_PointingReject.none THEN
+			_Refuse(sReason := CONCAT(CONCAT(CONCAT('MQTT ', parameter), ' refused: '), F_PointingRejectText(eReason := eResult)),
+				sDetail := sTerm);
+		END_IF
+	END_IF
+	_ClearPointingSet();
+	RETURN;
+END_IF
+
+IF parameter = 'pm_id' THEN
+	stPointingSet.sModelId := value;
+	bPointingReceived := TRUE;
+	RETURN;
+END_IF
+
+sName := MID(parameter, LEN(parameter) - 3, 4);
+IF LEN(sName) = 0 OR LEN(sName) > 15 THEN
+	_ClearPointingSet();
+	_Refuse(sReason := 'MQTT pointing field refused: not a term name', sDetail := parameter);
+	RETURN;
+END_IF
+// the range only catches garbage; the limit of each term is checked by the model
+IF NOT _ParseLREAL(parameter := parameter, value := value, fMin := -10.0, fMax := 10.0, fValue => fValue) THEN
+	_ClearPointingSet();
+	RETURN;
+END_IF
+
+FOR i := 1 TO stPointingSet.nTerms DO
+	IF stPointingSet.aTerms[i].sName = sName THEN
+		nRow := i;		// repeated: the last value wins
+		EXIT;
+	END_IF
+END_FOR
+IF nRow = 0 THEN
+	IF stPointingSet.nTerms >= 32 THEN
+		_ClearPointingSet();
+		_Refuse(sReason := 'MQTT pointing field refused: more than 32 terms', sDetail := parameter);
+		RETURN;
+	END_IF
+	stPointingSet.nTerms := stPointingSet.nTerms + 1;
+	nRow := stPointingSet.nTerms;
+	stPointingSet.aTerms[nRow].sName := sName;
+END_IF
+stPointingSet.aTerms[nRow].fValue := fValue;
+bPointingReceived := TRUE;
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_ClearPointingSet" Id="{b5e8ef9c-1d00-4774-96b6-fb3839d2e332}">
+      <Declaration><![CDATA[METHOD PRIVATE _ClearPointingSet
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[stPointingSet.nTerms := 0;
+stPointingSet.sModelId := '';
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_UpdatePointing" Id="{c9b29fce-d8e3-4419-ba9e-246397c0de1f}">
+      <Declaration><![CDATA[// Runs every cycle (body): drops a collected pointing set that got no new field and no pm_apply for
+// tPointingSetTimeout, so that old leftovers cannot complete a later, partial set.
+METHOD _UpdatePointing
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[tonPointingStale(IN := (stPointingSet.nTerms > 0 OR stPointingSet.sModelId <> '') AND NOT bPointingReceived,
+	PT := tPointingSetTimeout);
+IF tonPointingStale.Q THEN
+	_ClearPointingSet();
+	_Refuse(sReason := 'MQTT pointing set dropped: no pm_apply in time', sDetail := '');
+END_IF
+bPointingReceived := FALSE;
 ]]></ST>
       </Implementation>
     </Method>

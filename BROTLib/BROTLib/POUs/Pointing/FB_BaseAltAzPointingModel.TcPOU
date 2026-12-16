@@ -1,0 +1,201 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="FB_BaseAltAzPointingModel" Id="{460ee6e5-deb4-4b0a-b48e-ee6a8c7f9009}" SpecialFunc="None">
+    <Declaration><![CDATA[// Base of the alt-az pointing models (I_AltAzPointingModel): the term table, the checked replacement of a whole set and
+// the inversion. A derived block defines its terms in FB_init (_DefineTerm), sets sModelType and implements Forward.
+// The names of the terms are what a set carries; the formulas are the derived block's own.
+// Contract: a term with the value 0.0 has no effect (a stored set without a term added later is completed with 0.0).
+// Terms are read by index, not through pointers, which would not survive an online change that moves the instance.
+FUNCTION_BLOCK ABSTRACT FB_BaseAltAzPointingModel IMPLEMENTS I_AltAzPointingModel
+VAR
+	sModelType		: STRING(15);	// set by the derived FB_init
+	sModelId		: STRING(31);	// id of the active set, '' = the FB_init values
+	nTerms			: UINT;			// highest index given to _DefineTerm
+	aTerms			: ARRAY[1..32] OF ST_PointingModelTerm;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[]]></ST>
+    </Implementation>
+    <Method Name="_DefineTerm" Id="{3e787abb-ece0-46bb-a533-d62ad3647ae6}">
+      <Declaration><![CDATA[// For the FB_init of a derived block: one row of the term table. The indices run from 1 without gaps (at most 32).
+METHOD PROTECTED _DefineTerm
+VAR_INPUT
+	nIndex		: UINT;
+	sName		: STRING(15);
+	fDefault	: LREAL;
+	fLimit		: LREAL;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF nIndex < 1 OR nIndex > 32 THEN
+	RETURN;
+END_IF
+aTerms[nIndex].sName := sName;
+aTerms[nIndex].fValue := fDefault;
+aTerms[nIndex].fDefault := fDefault;
+aTerms[nIndex].fLimit := fLimit;
+nTerms := MAX(nTerms, nIndex);
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="ApplyTerms" Id="{9498c34c-b31e-4c26-84ab-b1e5f6ecf12a}">
+      <Declaration><![CDATA[METHOD ApplyTerms : E_PointingReject
+VAR_IN_OUT CONSTANT
+	stSet		: ST_PointingTermSet;
+END_VAR
+VAR_OUTPUT
+	sTerm		: STRING(15);
+END_VAR
+VAR
+	i			: UINT;
+	j			: UINT;
+	nRow		: UINT;
+	fValue		: LREAL;
+	afValue		: ARRAY[1..32] OF LREAL;	// staged: nothing is written until the whole set has passed
+	abSeen		: ARRAY[1..32] OF BOOL;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[sTerm := '';
+IF (stSet.sModelType <> '' AND stSet.sModelType <> sModelType) OR stSet.nTerms > 32 THEN
+	ApplyTerms := E_PointingReject.wrong_model;
+	RETURN;
+END_IF
+
+FOR i := 1 TO stSet.nTerms DO
+	sTerm := stSet.aTerms[i].sName;
+	nRow := 0;
+	FOR j := 1 TO nTerms DO
+		IF aTerms[j].sName = sTerm THEN
+			nRow := j;
+			EXIT;
+		END_IF
+	END_FOR
+	IF nRow = 0 THEN
+		ApplyTerms := E_PointingReject.unknown_term;
+		RETURN;
+	END_IF
+	IF abSeen[nRow] THEN
+		ApplyTerms := E_PointingReject.duplicate_term;
+		RETURN;
+	END_IF
+	fValue := stSet.aTerms[i].fValue;
+	// finite first, on its own: a comparison with NaN stops the PLC, and ST evaluates both sides of an OR
+	IF NOT F_IsFinite(fValue := fValue) THEN
+		ApplyTerms := E_PointingReject.out_of_range;
+		RETURN;
+	END_IF
+	IF ABS(fValue) > aTerms[nRow].fLimit THEN
+		ApplyTerms := E_PointingReject.out_of_range;
+		RETURN;
+	END_IF
+	afValue[nRow] := fValue;
+	abSeen[nRow] := TRUE;
+END_FOR
+
+FOR j := 1 TO nTerms DO
+	IF NOT abSeen[j] THEN
+		sTerm := aTerms[j].sName;
+		ApplyTerms := E_PointingReject.missing_term;
+		RETURN;
+	END_IF
+END_FOR
+
+FOR j := 1 TO nTerms DO
+	aTerms[j].fValue := afValue[j];
+END_FOR
+sModelId := stSet.sModelId;
+sTerm := '';
+ApplyTerms := E_PointingReject.none;
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Forward" Id="{2bc40253-6454-4a49-a8d0-0819128afd59}">
+      <Declaration><![CDATA[METHOD ABSTRACT Forward
+VAR_INPUT
+	fAzimuth			: LREAL;	// degrees
+	fElevation			: LREAL;	// degrees
+END_VAR
+VAR_OUTPUT
+	fAzimuthOffset		: LREAL;	// degrees
+	fElevationOffset	: LREAL;	// degrees
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Inverse" Id="{25038253-0860-4804-b034-c0b11f144d32}">
+      <Declaration><![CDATA[METHOD Inverse
+VAR_INPUT
+	fAzimuth			: LREAL;	// degrees
+	fElevation			: LREAL;	// degrees
+END_VAR
+VAR_OUTPUT
+	fAzimuthOffset		: LREAL;	// degrees
+	fElevationOffset	: LREAL;	// degrees
+END_VAR
+VAR
+	i					: UINT;
+	d_az				: LREAL;
+	d_el				: LREAL;
+	fElevationClamped	: LREAL;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[// Fixed-point iteration over Forward: d = Forward(position - d).
+// Terms with 1/cos(el) grow without bound towards the zenith (the forward model has its own clamp at 89.9 deg), so
+// feeding the iteration an elevation past that point keeps growing the offset instead of converging to the bounded value.
+fElevationClamped := MIN(fElevation, 89.9);
+
+// 2 passes converge to < 0.1" for every elevation/coefficient combination tried; 5 keeps a wide margin
+// (needed for BROTLibTests' Inversion_Round_Trip, which checks self-consistency to 1e-9 deg)
+FOR i := 0 TO 4 DO
+	Forward(
+		fAzimuth			:= fAzimuth - d_az,
+		fElevation			:= fElevationClamped - d_el,
+		fAzimuthOffset		=> d_az,
+		fElevationOffset	=> d_el);
+END_FOR
+
+fAzimuthOffset := d_az;
+fElevationOffset := d_el;
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="ResetToDefault" Id="{f9c80fe3-6e69-4b90-8a27-f964db536ff7}">
+      <Declaration><![CDATA[METHOD ResetToDefault
+VAR
+	j	: UINT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[FOR j := 1 TO nTerms DO
+	aTerms[j].fValue := aTerms[j].fDefault;
+END_FOR
+sModelId := '';
+]]></ST>
+      </Implementation>
+    </Method>
+    <Property Name="TermSet" Id="{04422ebc-f342-46e7-b24e-449e65fc31b7}">
+      <Declaration><![CDATA[PROPERTY TermSet : ST_PointingTermSet]]></Declaration>
+      <Get Name="Get" Id="{75f12967-e773-415a-a51b-8c1b4b796f31}">
+        <Declaration><![CDATA[VAR
+	nIndex	: UINT;
+END_VAR
+]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[TermSet.sModelType := sModelType;
+TermSet.sModelId := sModelId;
+TermSet.nTerms := nTerms;
+FOR nIndex := 1 TO nTerms DO
+	TermSet.aTerms[nIndex].sName := aTerms[nIndex].sName;
+	TermSet.aTerms[nIndex].fValue := aTerms[nIndex].fValue;
+END_FOR
+]]></ST>
+        </Implementation>
+      </Get>
+    </Property>
+  </POU>
+</TcPlcObject>

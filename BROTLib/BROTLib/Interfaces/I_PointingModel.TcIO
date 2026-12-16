@@ -1,0 +1,34 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <Itf Name="I_PointingModel" Id="{c3995290-d53d-4b6e-b171-b759cace5504}">
+    <Declaration><![CDATA[// The pointing model of a mount as far as changing it goes: a set of named terms in degrees. Only the model knows which
+// terms it has; whoever carries a set (MQTT, storage, telemetry) handles names and values. The formulas are in the
+// mount specific interface (I_AltAzPointingModel).
+INTERFACE I_PointingModel
+]]></Declaration>
+    <Method Name="ApplyTerms" Id="{f5b13637-102d-4945-a6cb-e9525060998f}">
+      <Declaration><![CDATA[// Replace the whole set: every term of the model exactly once, finite and within its limit. All or nothing: on a
+// refusal the old set stays active and sTerm names the term that caused it ('' if no single term did).
+METHOD ApplyTerms : E_PointingReject
+VAR_IN_OUT CONSTANT
+	stSet		: ST_PointingTermSet;
+END_VAR
+VAR_OUTPUT
+	sTerm		: STRING(15);
+END_VAR
+]]></Declaration>
+    </Method>
+    <Method Name="ResetToDefault" Id="{99515c75-6211-49e7-82b9-b207e052d7af}">
+      <Declaration><![CDATA[// Back to the built-in (FB_init) values.
+METHOD ResetToDefault
+]]></Declaration>
+    </Method>
+    <Property Name="TermSet" Id="{73e8f355-ed7a-4d73-aa99-6159a7850611}">
+      <Declaration><![CDATA[// The active set, with sModelType and every term of the model.
+PROPERTY TermSet : ST_PointingTermSet]]></Declaration>
+      <Get Name="Get" Id="{3063a945-e3f0-4e71-bbbf-0903e1b6a530}">
+        <Declaration><![CDATA[]]></Declaration>
+      </Get>
+    </Property>
+  </Itf>
+</TcPlcObject>

@@ -100,3 +100,8 @@ IAG's specs 2026-09-20 (generic content, no IAG-private infrastructure/credentia
   bodies, divergence table (gate and error-park placement moved on IAG first, `Track()` edge memory), staged go: local templates in
   each repo first (diffable), then BROTLib 0.20.0 and the pin chain; acceptance stays a hook (strict MONETcommon enums).
   **proposed**, nothing implemented; open: staged go, acceptance units, HalfBROT release, release of the local steps
+- [2026-12-16-altaz-pointing-coefficients-runtime.md](2026-12-16-altaz-pointing-coefficients-runtime.md) —
+  pointing model behind interfaces (`I_PointingModel`, `I_AltAzPointingModel`, `I_PointingSetup`), so each telescope can have its
+  own terms and formulas; coefficients settable over MQTT (`pm_<term>`, `pm_apply`) and persistent, so a new model needs no `MAIN`
+  edit and activation (MONET/N first light, Dec 2026). Refused while tracking or slewing, one shared persistent writer with the
+  focus (both decided). **accepted**, not started; open: sender (BROTgui or a pyobs module), raw axis positions in pyobs. Handover in section 8.

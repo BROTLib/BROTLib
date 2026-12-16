@@ -1,0 +1,20 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <DUT Name="E_PointingReject" Id="{e13a0c13-4b1e-4ef1-a3cb-1192003e005e}">
+    <Declaration><![CDATA[// Why a pointing model set was refused (I_PointingModel.ApplyTerms, I_PointingSetup).
+{attribute 'qualified_only'}
+{attribute 'strict'}
+TYPE E_PointingReject :
+(
+	none			:= 0,		// accepted
+	unknown_term	:= 1,		// the model has no term of this name
+	missing_term	:= 2,		// a term of the model is not in the set
+	duplicate_term	:= 3,		// a term is in the set twice
+	out_of_range	:= 4,		// not a finite number, or beyond the limit of the term
+	wrong_model		:= 5,		// the set is of another model type, or claims more terms than it can hold
+	busy			:= 6		// the telescope does not allow a change now (I_PointingSetup only)
+);
+END_TYPE
+]]></Declaration>
+  </DUT>
+</TcPlcObject>

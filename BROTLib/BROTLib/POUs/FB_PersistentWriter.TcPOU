@@ -1,0 +1,165 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="FB_PersistentWriter" Id="{9f258dd4-7ba9-49b5-a064-be54092bd2f0}" SpecialFunc="None">
+    <Declaration><![CDATA[// The one writer of the persistent data of a PLC runtime (I_PersistentWriter). FB_WritePersistentData always writes the
+// whole persistent area, so all users share this block: two writes cannot overlap, and requests that wait become one
+// write. A request made while a write runs gets another write afterwards, because the data may already have been copied.
+// A failed write is tried again after tRetryInterval, or at once when somebody asks again. Call it every cycle.
+// The write sequence comes from HalfBROT FB_FocusControl._WritePersistentPosition (HalfBROT#8).
+FUNCTION_BLOCK FB_PersistentWriter IMPLEMENTS I_PersistentWriter
+VAR_INPUT
+	fbComm				: I_Comm;			// log topic; 0 = ADS log only
+	nPersistentAdsPort	: UINT := 851;		// ADS port of this PLC runtime
+	tTimeout			: TIME := T#30S;	// ADS timeout of the write; one during a power-on took more than 5 s (MONET/N, error 1861)
+	tWatchdog			: TIME := T#40S;	// ends a write whose BUSY never drops; above tTimeout
+	tRetryInterval		: TIME := T#10M;	// after a failed write
+	tSlow				: TIME := T#2S;		// a slower write is logged
+END_VAR
+VAR_OUTPUT
+	bBusy				: BOOL;				// a write is running
+	bFailed				: BOOL;				// the last write failed (cleared by the next successful one)
+END_VAR
+VAR
+	fbWritePersistent	: FB_WritePersistentData;
+	nStep				: INT;				// 0 idle, 1 started, 2 running, 10 finished
+	nRequested			: UDINT;			// last ticket given out
+	nStarted			: UDINT;			// highest ticket covered by the running write
+	nSaved				: UDINT;			// highest ticket covered by a successful write
+	bNewRequest			: BOOL;				// a request since the last start or failure: do not wait for tRetryInterval
+	tonRetry			: TON;
+	tonWatchdog			: TON;
+	bSlow				: BOOL;				// one cycle: the finished write took longer than tSlow
+	sFailedMessage		: STRING(255);
+	sSlowMessage		: STRING(255);
+	failedEvent			: FB_EventLog;
+	slowEvent			: FB_EventLog;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[tonWatchdog(IN := nStep <> 0, PT := tWatchdog);
+bSlow := FALSE;
+_Sequence();
+bBusy := nStep <> 0;
+
+failedEvent(
+	Trigger 		:= bFailed,
+	Level 			:= ADSLOG_MSGTYPE_ERROR,
+	FormatString 	:= '%s',
+	OnMessage 		:= sFailedMessage,
+	OffMessage 		:= 'Persistent data: written again',
+	OffLevel 		:= ADSLOG_MSGTYPE_HINT,
+	Comm 			:= fbComm);
+
+slowEvent(
+	Trigger 		:= bSlow,
+	Level 			:= ADSLOG_MSGTYPE_HINT,
+	FormatString 	:= '%s',
+	OnMessage 		:= sSlowMessage,
+	Comm 			:= fbComm);
+]]></ST>
+    </Implementation>
+    <Method Name="_Sequence" Id="{60ffcddc-dc15-4919-bf06-91dda8d9f8c1}">
+      <Declaration><![CDATA[// One cycle of the write sequence.
+METHOD PRIVATE _Sequence
+VAR
+	bWriteBusy		: BOOL;
+	bWriteError		: BOOL;
+	nWriteErrorId	: UDINT;
+	bFailedNow		: BOOL;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[CASE nStep OF
+0:	// idle
+	tonRetry(IN := bFailed, PT := tRetryInterval);
+	IF nRequested > nSaved AND (NOT bFailed OR bNewRequest OR tonRetry.Q) THEN
+		nStarted := nRequested;
+		bNewRequest := FALSE;
+		tonRetry(IN := FALSE);
+		_Write(bStart := FALSE);	// the next call is a rising edge
+		nStep := 1;
+	END_IF
+
+1, 2:	// started, running
+	_Write(bStart := TRUE, bRunning => bWriteBusy, bError => bWriteError, nErrorId => nWriteErrorId);
+	IF bWriteError THEN
+		sFailedMessage := CONCAT(CONCAT('Persistent data: writing failed (ADS error ', UDINT_TO_STRING(nWriteErrorId)), ')');
+		bFailedNow := TRUE;
+	ELSIF tonWatchdog.Q THEN
+		sFailedMessage := 'Persistent data: writing timed out';
+		bFailedNow := TRUE;
+	ELSIF bWriteBusy THEN
+		nStep := 2;
+	ELSIF nStep = 2 THEN
+		nStep := 10;
+	END_IF
+
+10:	// finished
+	_Write(bStart := FALSE);
+	IF tonWatchdog.ET > tSlow THEN
+		sSlowMessage := CONCAT(CONCAT('Persistent data: writing took ', UDINT_TO_STRING(TIME_TO_UDINT(tonWatchdog.ET) / 1000)), ' s');
+		bSlow := TRUE;
+	END_IF
+	nSaved := nStarted;
+	bFailed := FALSE;
+	nStep := 0;
+END_CASE
+
+IF bFailedNow THEN
+	// nSaved stays: the write is tried again
+	_Write(bStart := FALSE);
+	bFailed := TRUE;
+	bNewRequest := FALSE;
+	nStep := 0;
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_Write" Id="{82f68b32-21e0-439e-a505-875032cb9464}">
+      <Declaration><![CDATA[// The ADS write. Not private so that a test can override it.
+METHOD PROTECTED _Write
+VAR_INPUT
+	bStart		: BOOL;
+END_VAR
+VAR_OUTPUT
+	bRunning	: BOOL;
+	bError		: BOOL;
+	nErrorId	: UDINT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[fbWritePersistent(
+	NETID := '',
+	PORT := nPersistentAdsPort,
+	START := bStart,
+	TMOUT := tTimeout,
+	MODE := E_PersistentMode.SPDM_2PASS);
+bRunning := fbWritePersistent.BUSY;
+bError := fbWritePersistent.ERR;
+nErrorId := fbWritePersistent.ERRID;
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Request" Id="{1a8268b2-2972-4da4-972b-adde12d544cc}">
+      <Declaration><![CDATA[METHOD Request : UDINT
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[nRequested := nRequested + 1;
+bNewRequest := TRUE;
+Request := nRequested;
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="IsSaved" Id="{1ff7bfc7-491e-4dbb-9165-b8c0810aaac1}">
+      <Declaration><![CDATA[METHOD IsSaved : BOOL
+VAR_INPUT
+	nTicket		: UDINT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IsSaved := nTicket > 0 AND nTicket <= nSaved;
+]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

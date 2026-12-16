@@ -9,6 +9,7 @@ VAR
 	fbYRealTests			: FB_YREAL_Tests;
 	fbTrackingTests			: FB_Tracking_Tests;
 	fbPointingModelTests	: FB_PointingModel_Tests;
+	fbPointingTermsTests	: FB_PointingModelTerms_Tests;
 	fbBlinkTests			: FB_Blink_Tests;
 	fbAxisTests				: FB_Axis_Tests;
 	fbAstroClockSyncTests	: FB_AstroClockSync_Tests;
@@ -53,6 +54,8 @@ VAR
 	fbHmiGatewayTests		: FB_HmiGateway_Tests;
 	fbMqttVerbIsMotionTests	: F_MqttVerbIsMotion_Tests;
 	fbEcSlaveStateTests	: FB_EcSlaveStateMonitor_Tests;
+	fbMqttPointingTests	: FB_Comm_MQTT_Pointing_Tests;
+	fbPersistentWriterTests	: FB_PersistentWriter_Tests;
 END_VAR
 ]]></Declaration>
     <Implementation>
