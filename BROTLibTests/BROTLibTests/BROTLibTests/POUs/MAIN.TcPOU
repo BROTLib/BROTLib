@@ -9,6 +9,7 @@ VAR
 	fbYRealTests			: FB_YREAL_Tests;
 	fbTrackingTests			: FB_Tracking_Tests;
 	fbPointingModelTests	: FB_PointingModel_Tests;
+	fbPointingTermsTests	: FB_PointingModelTerms_Tests;
 	fbBlinkTests			: FB_Blink_Tests;
 	fbAxisTests				: FB_Axis_Tests;
 	fbAstroClockSyncTests	: FB_AstroClockSync_Tests;

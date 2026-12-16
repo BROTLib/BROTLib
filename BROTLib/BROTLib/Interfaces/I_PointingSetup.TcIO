@@ -1,0 +1,25 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <Itf Name="I_PointingSetup" Id="{1a909b02-6b15-4bec-b797-b96c2312d9eb}">
+    <Declaration><![CDATA[// What a client may ask a telescope about its pointing model. The telescope decides whether a change is allowed now
+// (refused with E_PointingReject.busy), then passes it on to its model.
+INTERFACE I_PointingSetup
+]]></Declaration>
+    <Method Name="ApplyPointing" Id="{e79a2dfa-a20c-4827-8d4f-a4014635b0ad}">
+      <Declaration><![CDATA[// As I_PointingModel.ApplyTerms, plus the state of the telescope.
+METHOD ApplyPointing : E_PointingReject
+VAR_IN_OUT CONSTANT
+	stSet		: ST_PointingTermSet;
+END_VAR
+VAR_OUTPUT
+	sTerm		: STRING(15);
+END_VAR
+]]></Declaration>
+    </Method>
+    <Method Name="ResetPointing" Id="{02ec72d4-b3a2-4cc5-88dc-d632a1327c9e}">
+      <Declaration><![CDATA[// As I_PointingModel.ResetToDefault, plus the state of the telescope.
+METHOD ResetPointing : E_PointingReject
+]]></Declaration>
+    </Method>
+  </Itf>
+</TcPlcObject>

@@ -71,7 +71,8 @@ BROTLib/
 │   │       ├── Comm/            # FB_Comm_MQTT, FB_Comm_MQTT_Influx, I_Comm
 │   │       ├── Debug/           # FB_InfoConnection, FB_InfoEStop, FB_InfoGroup
 │   │       ├── Hmi/             # FB_HmiGateway (ADS-RPC adapter for the maintenance HMI), GVL_Hmi, ST_Hmi*/E_Hmi*
-│   │       ├── Pointing/        # FB_PointingModelForward, FB_PointingModelInversion (Alt/Az),
+│   │       ├── Pointing/        # FB_BaseAltAzPointingModel, FB_PointingModelForward,
+│   │       │                    # FB_PointingModelInversion (Alt/Az),
 │   │       │                    # FB_EqPointing, FB_EqPointingModelForward,
 │   │       │                    # FB_EqPointingModelInversion, FB_RefractionShift (HA/Dec)
 │   │       ├── Tracking/        # F_Azimuthvelocity, F_Elevationvelocity,
@@ -124,6 +125,8 @@ organised into four layers:
    | `I_Cabinet` (`FB_FixedCabinet`) | Read-only Local/Remote switch, E-stop, safety and pendant state; `FB_Comm_MQTT` refuses motion verbs in Local |
    | `I_SafetyDiagnostics` | Optional read-only safety detail (STO, restart pending, decoded TwinSAFE items) |
    | `I_Comm` | Telemetry/log publishing (`Publish`, `PublishLog`) |
+   | `I_PointingModel` / `I_AltAzPointingModel` | A pointing model as a set of named terms (`ApplyTerms`, `TermSet`, `ResetToDefault`); the alt-az one adds `Forward`/`Inverse`. A telescope can bring its own model by deriving from `FB_BaseAltAzPointingModel` |
+   | `I_PointingSetup` | What a client may ask a telescope about its pointing model; not implemented yet ([plan](specs/plans/2026-12-16-altaz-pointing-coefficients-runtime.md)) |
 
    **Which interface for which job.** The `I_*` interfaces are the one contract for what a telescope can do; every
    command source reaches them in its own way. Observing clients (pyobs-brot, BROTgui via pybrotlib) send MQTT verbs
