@@ -293,6 +293,15 @@
     <Compile Include="POUs\FB_ButtonEnable.TcPOU">
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="Interfaces\I_PersistentWriter.TcIO">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="POUs\FB_PersistentWriter.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="POUs\Pointing\F_PointingRejectText.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="POUs\FB_EventLog.TcPOU">
       <SubType>Code</SubType>
     </Compile>

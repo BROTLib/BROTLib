@@ -1,0 +1,46 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="FB_PointingSetupStub" Id="{ed39d36f-5f5b-4ba2-b5ff-088014f90557}" SpecialFunc="None">
+    <Declaration><![CDATA[// I_PointingSetup for tests of the MQTT block: records what it was handed, and answers with eResult.
+FUNCTION_BLOCK FB_PointingSetupStub IMPLEMENTS BROTLib.I_PointingSetup
+VAR_INPUT
+	eResult		: BROTLib.E_PointingReject;	// what both methods answer
+	sResultTerm	: STRING(15);
+END_VAR
+VAR_OUTPUT
+	nApply		: UINT;
+	nReset		: UINT;
+	stLast		: BROTLib.ST_PointingTermSet;	// the last set handed to ApplyPointing
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[]]></ST>
+    </Implementation>
+    <Method Name="ApplyPointing" Id="{49ea281e-1f38-4735-9001-3a29e94bfad5}">
+      <Declaration><![CDATA[METHOD ApplyPointing : BROTLib.E_PointingReject
+VAR_IN_OUT CONSTANT
+	stSet		: BROTLib.ST_PointingTermSet;
+END_VAR
+VAR_OUTPUT
+	sTerm		: STRING(15);
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[nApply := nApply + 1;
+stLast := stSet;
+sTerm := sResultTerm;
+ApplyPointing := eResult;
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="ResetPointing" Id="{f2152714-f85f-4f1b-be4c-8cfba0c1fc93}">
+      <Declaration><![CDATA[METHOD ResetPointing : BROTLib.E_PointingReject
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[nReset := nReset + 1;
+ResetPointing := eResult;
+]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

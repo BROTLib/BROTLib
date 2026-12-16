@@ -296,6 +296,9 @@ organised into four layers:
   so `command elevation=50 azimuth=150 slew=1` applies only `elevation=50`; the ignored rest is logged as a
   warning (`MQTT command: fields must be separated by commas, ignored: ...`) and `track`/`slew` of such a
   message are not run (BROTLib#79).
+- **`FB_PersistentWriter`** (`I_PersistentWriter`) — the one writer of the persistent data of a PLC runtime:
+  `Request()` returns a ticket, `IsSaved(ticket)` turns TRUE after a write that started later has succeeded. Waiting
+  requests become one write; a failed one is retried. One instance in `MAIN`, called every cycle.
 - **`F_EscapeInfluxString`** / **`F_IsNumericValue`** — Influx string escaping
   and strict numeric validation (incl. scientific notation).
 - **`FB_EventLog`** — structured event/error logging with severity and message
@@ -327,6 +330,13 @@ published at 1 s while slewing/tracking and 5 s when idle.
 A refused command is written to the ADS log and, as a `WARNING` line with the reason, to the log topic, so the client
 that sent it sees it. An identical line goes to the log topic at most once per `tRefusalRepeat` (default 5 s); the next
 one says how many repeats were left out (`refusalsSuppressed` counts them all).
+
+A telescope that takes a pointing model at runtime (`PointingSetup : I_PointingSetup`) also gets the fields
+`pm_<term>=<value>` (names as in the model, case sensitive) and `pm_id=<text>`, collected over one or more messages;
+`pm_apply=1` hands the set over, all or nothing, and `pm_reset=1` goes back to the built-in values. A set is dropped
+after a rejected value, after a message that fills the whole 255 character buffer (split long sets), and after
+`tPointingSetTimeout` (60 s) without `pm_apply`. With the cabinet switch on Local, `pm_apply` and `pm_reset` are
+refused.
 
 `focus` is applied only while the telescope reports READY_STATE 1 (online, `I_Telescope.ReadyState`); parked,
 parking, starting up, in error or with no `Telescope` connected it is rejected with a log entry (BROTLib#74). The

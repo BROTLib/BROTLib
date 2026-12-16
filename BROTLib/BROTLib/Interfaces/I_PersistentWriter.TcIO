@@ -1,0 +1,22 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <Itf Name="I_PersistentWriter" Id="{6e91226b-f39d-4c3f-9289-e793dba31d55}">
+    <Declaration><![CDATA[// Writes the persistent data of the PLC runtime for everybody who needs a value to survive an unclean stop (they are
+// otherwise written only on a controlled TwinCAT shutdown). One instance per runtime (FB_PersistentWriter).
+INTERFACE I_PersistentWriter
+]]></Declaration>
+    <Method Name="Request" Id="{4b7373c0-8c82-490f-a65b-9dd478a9ad2c}">
+      <Declaration><![CDATA[// Ask for a write of the persistent data as they are now. Returns a ticket for IsSaved.
+METHOD Request : UDINT
+]]></Declaration>
+    </Method>
+    <Method Name="IsSaved" Id="{93fe7cbb-e2ad-44d3-aff3-eba0d1175b13}">
+      <Declaration><![CDATA[// TRUE once a write that started after the request with this ticket has succeeded.
+METHOD IsSaved : BOOL
+VAR_INPUT
+	nTicket		: UDINT;
+END_VAR
+]]></Declaration>
+    </Method>
+  </Itf>
+</TcPlcObject>

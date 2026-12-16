@@ -54,6 +54,8 @@ VAR
 	fbHmiGatewayTests		: FB_HmiGateway_Tests;
 	fbMqttVerbIsMotionTests	: F_MqttVerbIsMotion_Tests;
 	fbEcSlaveStateTests	: FB_EcSlaveStateMonitor_Tests;
+	fbMqttPointingTests	: FB_Comm_MQTT_Pointing_Tests;
+	fbPersistentWriterTests	: FB_PersistentWriter_Tests;
 END_VAR
 ]]></Declaration>
     <Implementation>

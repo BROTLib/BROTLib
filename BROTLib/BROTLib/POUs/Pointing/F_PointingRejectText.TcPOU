@@ -1,0 +1,24 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="F_PointingRejectText" Id="{73947853-c47b-4cd2-9b75-d09f60243d6f}" SpecialFunc="None">
+    <Declaration><![CDATA[// Log text of a refused pointing model set; '' for none.
+FUNCTION F_PointingRejectText : STRING(80)
+VAR_INPUT
+	eReason		: E_PointingReject;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[CASE eReason OF
+	E_PointingReject.unknown_term:		F_PointingRejectText := 'unknown term';
+	E_PointingReject.missing_term:		F_PointingRejectText := 'term missing';
+	E_PointingReject.duplicate_term:	F_PointingRejectText := 'term twice';
+	E_PointingReject.out_of_range:		F_PointingRejectText := 'value out of range';
+	E_PointingReject.wrong_model:		F_PointingRejectText := 'set of another model';
+	E_PointingReject.busy:				F_PointingRejectText := 'telescope busy';
+ELSE
+	F_PointingRejectText := '';
+END_CASE
+]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

@@ -1,0 +1,333 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="FB_Comm_MQTT_Pointing_Tests" Id="{1504236b-a5b8-4447-9496-543a0262526a}" SpecialFunc="None">
+    <Declaration><![CDATA[// Tests of the pm_* fields of BROTLib.FB_Comm_MQTT_Influx: a pointing model set collected over messages and handed to
+// I_PointingSetup (FB_PointingSetupStub) by pm_apply. FB_CommLogProbe records the log lines. One probe per test.
+FUNCTION_BLOCK FB_Comm_MQTT_Pointing_Tests EXTENDS TcUnit.FB_TestSuite
+VAR
+	fbSeveral	: FB_CommLogProbe := (bLinkUp := TRUE);
+	setupSeveral	: FB_PointingSetupStub;
+	fbSame	: FB_CommLogProbe := (bLinkUp := TRUE);
+	setupSame	: FB_PointingSetupStub;
+	fbTwice	: FB_CommLogProbe := (bLinkUp := TRUE);
+	setupTwice	: FB_PointingSetupStub;
+	fbBad	: FB_CommLogProbe := (bLinkUp := TRUE);
+	setupBad	: FB_PointingSetupStub;
+	fbFull	: FB_CommLogProbe := (bLinkUp := TRUE);
+	setupFull	: FB_PointingSetupStub;
+	fbSpaces	: FB_CommLogProbe := (bLinkUp := TRUE);
+	setupSpaces	: FB_PointingSetupStub;
+	fbRefused	: FB_CommLogProbe := (bLinkUp := TRUE);
+	setupRefused	: FB_PointingSetupStub;
+	fbReset	: FB_CommLogProbe := (bLinkUp := TRUE);
+	setupReset	: FB_PointingSetupStub;
+	fbLocal	: FB_CommLogProbe := (bLinkUp := TRUE);
+	setupLocal	: FB_PointingSetupStub;
+	fbNone	: FB_CommLogProbe := (bLinkUp := TRUE);
+	setupNone	: FB_PointingSetupStub;
+	fbStale	: FB_CommLogProbe := (bLinkUp := TRUE);
+	setupStale	: FB_PointingSetupStub;
+	cab	: FB_CabinetStub;
+	bSet_Over_Several_Messages	: BOOL;
+	bApply_In_The_Same_Message	: BOOL;
+	bWrong_Apply_Value	: BOOL;
+	bBad_Value_Drops_The_Set	: BOOL;
+	bFull_Buffer_Is_Refused	: BOOL;
+	bSpaces_Drop_The_Set	: BOOL;
+	bRefusal_Of_The_Telescope_Is_Logged	: BOOL;
+	bReset_Drops_The_Set	: BOOL;
+	bLocal_Refuses_Apply_And_Reset	: BOOL;
+	bWithout_PointingSetup_Refused	: BOOL;
+	bStale_Set_Is_Dropped	: BOOL;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[Set_Over_Several_Messages();
+Apply_In_The_Same_Message();
+Wrong_Apply_Value();
+Bad_Value_Drops_The_Set();
+Full_Buffer_Is_Refused();
+Spaces_Drop_The_Set();
+Refusal_Of_The_Telescope_Is_Logged();
+Reset_Drops_The_Set();
+Local_Refuses_Apply_And_Reset();
+Without_PointingSetup_Refused();
+Stale_Set_Is_Dropped();
+]]></ST>
+    </Implementation>
+    <Method Name="Set_Over_Several_Messages" Id="{f51c27d4-8210-4379-93eb-d2cf65c448c8}">
+      <Declaration><![CDATA[// Terms and id from several messages are handed over by pm_apply, once.
+METHOD PRIVATE Set_Over_Several_Messages
+VAR
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Set_Over_Several_Messages');
+IF NOT bSet_Over_Several_Messages THEN
+	bSet_Over_Several_Messages := TRUE;
+	fbSeveral.PointingSetup := setupSeveral;
+	fbSeveral._handleMQTTMessage(sPayloadRcv := 'command pm_AOFF=0.0,pm_BNP=0.417995810,pm_AN_A=-0.000539924');
+	fbSeveral._handleMQTTMessage(sPayloadRcv := 'command pm_TF=0.075393983,pm_id=2026-12-17a');
+	AssertEquals_UINT(Expected := 0, Actual := setupSeveral.nApply, Message := 'nothing before pm_apply');
+	fbSeveral._handleMQTTMessage(sPayloadRcv := 'command pm_apply=1');
+	AssertEquals_UINT(Expected := 1, Actual := setupSeveral.nApply, Message := 'applied');
+	AssertEquals_UINT(Expected := 4, Actual := setupSeveral.stLast.nTerms, Message := 'number of terms');
+	AssertEquals_STRING(Expected := 'BNP', Actual := setupSeveral.stLast.aTerms[2].sName, Message := 'name 2');
+	AssertEquals_LREAL(Expected := 0.417995810, Actual := setupSeveral.stLast.aTerms[2].fValue, Delta := 1.0E-9, Message := 'BNP');
+	AssertEquals_STRING(Expected := 'AN_A', Actual := setupSeveral.stLast.aTerms[3].sName, Message := 'name 3');
+	AssertEquals_LREAL(Expected := -0.000539924, Actual := setupSeveral.stLast.aTerms[3].fValue, Delta := 1.0E-9, Message := 'AN_A');
+	AssertEquals_STRING(Expected := 'TF', Actual := setupSeveral.stLast.aTerms[4].sName, Message := 'name 4');
+	AssertEquals_LREAL(Expected := 0.075393983, Actual := setupSeveral.stLast.aTerms[4].fValue, Delta := 1.0E-9, Message := 'TF');
+	AssertEquals_STRING(Expected := '2026-12-17a', Actual := setupSeveral.stLast.sModelId, Message := 'id');
+	fbSeveral._handleMQTTMessage(sPayloadRcv := 'command pm_apply=1');
+	AssertEquals_UINT(Expected := 1, Actual := setupSeveral.nApply, Message := 'the set is used up');
+	fbSeveral._DrainLog();
+	AssertTrue(FIND(fbSeveral.sLastSent, 'pm_apply refused: no terms collected') > 0, 'pm_apply refused: no terms collected');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Apply_In_The_Same_Message" Id="{2fff4270-5f96-4b1d-b263-72d2ce7d5231}">
+      <Declaration><![CDATA[// pm_apply runs after the terms of its message, whatever the order; a repeated name: the last value wins.
+METHOD PRIVATE Apply_In_The_Same_Message
+VAR
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Apply_In_The_Same_Message');
+IF NOT bApply_In_The_Same_Message THEN
+	bApply_In_The_Same_Message := TRUE;
+	fbSame.PointingSetup := setupSame;
+	fbSame._handleMQTTMessage(sPayloadRcv := 'command pm_apply=1,pm_AOFF=0.1,pm_BNP=0.2,pm_AOFF=0.3');
+	AssertEquals_UINT(Expected := 1, Actual := setupSame.nApply, Message := 'applied');
+	AssertEquals_UINT(Expected := 2, Actual := setupSame.stLast.nTerms, Message := 'number of terms');
+	AssertEquals_STRING(Expected := 'AOFF', Actual := setupSame.stLast.aTerms[1].sName, Message := 'name 1');
+	AssertEquals_LREAL(Expected := 0.3, Actual := setupSame.stLast.aTerms[1].fValue, Delta := 1.0E-9, Message := 'AOFF');
+	AssertEquals_STRING(Expected := 'BNP', Actual := setupSame.stLast.aTerms[2].sName, Message := 'name 2');
+	AssertEquals_LREAL(Expected := 0.2, Actual := setupSame.stLast.aTerms[2].fValue, Delta := 1.0E-9, Message := 'BNP');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Wrong_Apply_Value" Id="{751a8ff9-06a6-4ac1-aff0-d3b9f3bbfd92}">
+      <Declaration><![CDATA[// Only 1 applies; anything else drops the set.
+METHOD PRIVATE Wrong_Apply_Value
+VAR
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Wrong_Apply_Value');
+IF NOT bWrong_Apply_Value THEN
+	bWrong_Apply_Value := TRUE;
+	fbTwice.PointingSetup := setupTwice;
+	fbTwice._handleMQTTMessage(sPayloadRcv := 'command pm_AOFF=0.1');
+	fbTwice._handleMQTTMessage(sPayloadRcv := 'command pm_apply=2');
+	AssertEquals_UINT(Expected := 0, Actual := setupTwice.nApply, Message := 'not applied');
+	fbTwice._DrainLog();
+	AssertTrue(FIND(fbTwice.sLastSent, 'pm_apply refused: unrecognized value') > 0, 'pm_apply refused: unrecognized value');
+	fbTwice._handleMQTTMessage(sPayloadRcv := 'command pm_apply=1');
+	AssertEquals_UINT(Expected := 0, Actual := setupTwice.nApply, Message := 'the set is gone');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Bad_Value_Drops_The_Set" Id="{7fa9e1ad-ba21-4823-a2f2-8338418e323d}">
+      <Declaration><![CDATA[// A value that is not a number, or far out of range, drops what was collected.
+METHOD PRIVATE Bad_Value_Drops_The_Set
+VAR
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Bad_Value_Drops_The_Set');
+IF NOT bBad_Value_Drops_The_Set THEN
+	bBad_Value_Drops_The_Set := TRUE;
+	fbBad.PointingSetup := setupBad;
+	fbBad._handleMQTTMessage(sPayloadRcv := 'command pm_AOFF=0.1');
+	fbBad._handleMQTTMessage(sPayloadRcv := 'command pm_BNP=abc');
+	fbBad._DrainLog();
+	AssertTrue(FIND(fbBad.sLastSent, 'pm_BNP rejected') > 0, 'pm_BNP rejected');
+	fbBad._handleMQTTMessage(sPayloadRcv := 'command pm_apply=1');
+	AssertEquals_UINT(Expected := 0, Actual := setupBad.nApply, Message := 'not a number');
+	fbBad._handleMQTTMessage(sPayloadRcv := 'command pm_AOFF=0.1,pm_BNP=11');
+	fbBad._handleMQTTMessage(sPayloadRcv := 'command pm_apply=1');
+	AssertEquals_UINT(Expected := 0, Actual := setupBad.nApply, Message := 'out of range');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Full_Buffer_Is_Refused" Id="{6f5e753f-bd9d-4ec7-b7ef-e0694a862e79}">
+      <Declaration><![CDATA[// A message that fills the 255 characters may be cut in a number: no pm_ field of it is taken.
+METHOD PRIVATE Full_Buffer_Is_Refused
+VAR
+	sLong	: STRING(255);
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Full_Buffer_Is_Refused');
+IF NOT bFull_Buffer_Is_Refused THEN
+	bFull_Buffer_Is_Refused := TRUE;
+	fbFull.PointingSetup := setupFull;
+	fbFull._handleMQTTMessage(sPayloadRcv := 'command pm_EOFF=0.3');
+	sLong := 'command pm_AOFF=0.1,pm_BNP=0.2';
+	WHILE LEN(sLong) < 255 DO
+		sLong := CONCAT(sLong, '0');
+	END_WHILE
+	fbFull._handleMQTTMessage(sPayloadRcv := sLong);
+	fbFull._DrainLog();
+	AssertTrue(FIND(fbFull.sLastSent, 'may be cut') > 0, 'may be cut');
+	fbFull._handleMQTTMessage(sPayloadRcv := 'command pm_apply=1');
+	AssertEquals_UINT(Expected := 0, Actual := setupFull.nApply, Message := 'nothing left to apply');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Spaces_Drop_The_Set" Id="{51488243-2958-4171-94a5-313a12612738}">
+      <Declaration><![CDATA[// Fields separated by spaces are half ignored: the set must not be completed from such a message.
+METHOD PRIVATE Spaces_Drop_The_Set
+VAR
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Spaces_Drop_The_Set');
+IF NOT bSpaces_Drop_The_Set THEN
+	bSpaces_Drop_The_Set := TRUE;
+	fbSpaces.PointingSetup := setupSpaces;
+	fbSpaces._handleMQTTMessage(sPayloadRcv := 'command pm_AOFF=0.1');
+	fbSpaces._handleMQTTMessage(sPayloadRcv := 'command pm_BNP=0.2 pm_TF=0.1');
+	fbSpaces._handleMQTTMessage(sPayloadRcv := 'command pm_apply=1');
+	AssertEquals_UINT(Expected := 0, Actual := setupSpaces.nApply, Message := 'nothing applied');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Refusal_Of_The_Telescope_Is_Logged" Id="{1cf4d069-82c2-43d5-af0b-0f4d698d5adc}">
+      <Declaration><![CDATA[// What the telescope refuses reaches the log topic with reason and term.
+METHOD PRIVATE Refusal_Of_The_Telescope_Is_Logged
+VAR
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Refusal_Of_The_Telescope_Is_Logged');
+IF NOT bRefusal_Of_The_Telescope_Is_Logged THEN
+	bRefusal_Of_The_Telescope_Is_Logged := TRUE;
+	fbRefused.PointingSetup := setupRefused;
+	setupRefused.eResult := BROTLib.E_PointingReject.out_of_range;
+	setupRefused.sResultTerm := 'BNP';
+	fbRefused._handleMQTTMessage(sPayloadRcv := 'command pm_BNP=5,pm_apply=1');
+	AssertEquals_UINT(Expected := 1, Actual := setupRefused.nApply, Message := 'handed over');
+	fbRefused._DrainLog();
+	AssertTrue(FIND(fbRefused.sLastSent, 'pm_apply refused: value out of range: BNP') > 0, 'pm_apply refused: value out of range: BNP');
+	setupRefused.eResult := BROTLib.E_PointingReject.busy;
+	setupRefused.sResultTerm := '';
+	fbRefused._handleMQTTMessage(sPayloadRcv := 'command pm_reset=1');
+	fbRefused._DrainLog();
+	AssertTrue(FIND(fbRefused.sLastSent, 'pm_reset refused: telescope busy') > 0, 'pm_reset refused: telescope busy');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Reset_Drops_The_Set" Id="{ac945def-a029-47ef-8765-ac1c4f1c4466}">
+      <Declaration><![CDATA[// pm_reset=1 resets and drops a collected set.
+METHOD PRIVATE Reset_Drops_The_Set
+VAR
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Reset_Drops_The_Set');
+IF NOT bReset_Drops_The_Set THEN
+	bReset_Drops_The_Set := TRUE;
+	fbReset.PointingSetup := setupReset;
+	fbReset._handleMQTTMessage(sPayloadRcv := 'command pm_reset=0');
+	AssertEquals_UINT(Expected := 0, Actual := setupReset.nReset, Message := 'pm_reset=0 does nothing');
+	fbReset._handleMQTTMessage(sPayloadRcv := 'command pm_AOFF=0.1');
+	fbReset._handleMQTTMessage(sPayloadRcv := 'command pm_reset=1');
+	AssertEquals_UINT(Expected := 1, Actual := setupReset.nReset, Message := 'reset');
+	fbReset._handleMQTTMessage(sPayloadRcv := 'command pm_apply=1');
+	AssertEquals_UINT(Expected := 0, Actual := setupReset.nApply, Message := 'no set left');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Local_Refuses_Apply_And_Reset" Id="{62b40bef-aa63-4d8d-ad84-a70dec5c1929}">
+      <Declaration><![CDATA[// Cabinet switch on Local: pm_apply and pm_reset are refused, and the set is dropped.
+METHOD PRIVATE Local_Refuses_Apply_And_Reset
+VAR
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Local_Refuses_Apply_And_Reset');
+IF NOT bLocal_Refuses_Apply_And_Reset THEN
+	bLocal_Refuses_Apply_And_Reset := TRUE;
+	fbLocal.PointingSetup := setupLocal;
+	fbLocal.Cabinet := cab;
+	cab.eMode := BROTLib.E_ControlMode.local;
+	fbLocal._handleMQTTMessage(sPayloadRcv := 'command pm_AOFF=0.1,pm_apply=1');
+	fbLocal._DrainLog();
+	AssertTrue(FIND(fbLocal.sLastSent, 'pm_apply refused: cabinet switch on Local') > 0, 'pm_apply refused: cabinet switch on Local');
+	fbLocal._handleMQTTMessage(sPayloadRcv := 'command pm_reset=1');
+	AssertEquals_UINT(Expected := 0, Actual := setupLocal.nApply, Message := 'not applied');
+	AssertEquals_UINT(Expected := 0, Actual := setupLocal.nReset, Message := 'not reset');
+	cab.eMode := BROTLib.E_ControlMode.remote;
+	fbLocal._handleMQTTMessage(sPayloadRcv := 'command pm_apply=1');
+	AssertEquals_UINT(Expected := 0, Actual := setupLocal.nApply, Message := 'the set from Local is gone');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Without_PointingSetup_Refused" Id="{1dd3a64d-8fb9-494f-a9d1-ff9527646808}">
+      <Declaration><![CDATA[// A telescope that takes no pointing model refuses the fields.
+METHOD PRIVATE Without_PointingSetup_Refused
+VAR
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Without_PointingSetup_Refused');
+IF NOT bWithout_PointingSetup_Refused THEN
+	bWithout_PointingSetup_Refused := TRUE;
+	fbNone._handleMQTTMessage(sPayloadRcv := 'command pm_AOFF=0.1');
+	fbNone._DrainLog();
+	AssertTrue(FIND(fbNone.sLastSent, 'pm_AOFF refused: not understood or no such device') > 0, 'pm_AOFF refused: not understood or no such device');
+	fbNone._handleMQTTMessage(sPayloadRcv := 'command pm_apply=1');
+	fbNone._DrainLog();
+	AssertTrue(FIND(fbNone.sLastSent, 'pm_apply refused: not understood or no such device') > 0, 'pm_apply refused: not understood or no such device');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Stale_Set_Is_Dropped" Id="{8501e8f5-f545-482f-bb43-dfe83ee72528}">
+      <Declaration><![CDATA[// A set without pm_apply is dropped after tPointingSetTimeout (0 here: in the first cycle without a field).
+METHOD PRIVATE Stale_Set_Is_Dropped
+VAR
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Stale_Set_Is_Dropped');
+IF NOT bStale_Set_Is_Dropped THEN
+	bStale_Set_Is_Dropped := TRUE;
+	fbStale.PointingSetup := setupStale;
+	fbStale.tPointingSetTimeout := T#0S;
+	fbStale._handleMQTTMessage(sPayloadRcv := 'command pm_AOFF=0.1');
+	fbStale._UpdatePointing();	// received in this cycle: kept
+	fbStale._UpdatePointing();
+	fbStale._UpdatePointing();
+	fbStale._DrainLog();
+	AssertTrue(FIND(fbStale.sLastSent, 'pointing set dropped') > 0, 'pointing set dropped');
+	fbStale._handleMQTTMessage(sPayloadRcv := 'command pm_apply=1');
+	AssertEquals_UINT(Expected := 0, Actual := setupStale.nApply, Message := 'dropped');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

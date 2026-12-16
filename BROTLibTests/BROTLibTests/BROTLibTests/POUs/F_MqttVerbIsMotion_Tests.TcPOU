@@ -40,6 +40,8 @@ AssertTrue(Condition := BROTLib.F_MqttVerbIsMotion('azimuthoffset'), Message := 
 AssertTrue(Condition := BROTLib.F_MqttVerbIsMotion('declinationoffset'), Message := 'declinationoffset');
 AssertTrue(Condition := BROTLib.F_MqttVerbIsMotion('hourangleoffset'), Message := 'hourangleoffset');
 AssertTrue(Condition := BROTLib.F_MqttVerbIsMotion('reset'), Message := 'reset');
+AssertTrue(Condition := BROTLib.F_MqttVerbIsMotion('pm_apply'), Message := 'pm_apply');
+AssertTrue(Condition := BROTLib.F_MqttVerbIsMotion('pm_reset'), Message := 'pm_reset');
 TEST_FINISHED();
 ]]></ST>
 </Implementation>
@@ -64,6 +66,8 @@ AssertFalse(Condition := BROTLib.F_MqttVerbIsMotion('pressure'), Message := 'pre
 AssertFalse(Condition := BROTLib.F_MqttVerbIsMotion('dut1'), Message := 'dut1');
 AssertFalse(Condition := BROTLib.F_MqttVerbIsMotion(''), Message := 'empty');
 AssertFalse(Condition := BROTLib.F_MqttVerbIsMotion('unknown'), Message := 'unknown');
+AssertFalse(Condition := BROTLib.F_MqttVerbIsMotion('pm_AOFF'), Message := 'pm_AOFF');
+AssertFalse(Condition := BROTLib.F_MqttVerbIsMotion('pm_id'), Message := 'pm_id');
 AssertFalse(Condition := BROTLib.F_MqttVerbIsMotion('POWER'), Message := 'POWER');
 TEST_FINISHED();
 ]]></ST>
