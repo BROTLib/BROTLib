@@ -100,3 +100,7 @@ IAG's specs 2026-09-20 (generic content, no IAG-private infrastructure/credentia
   bodies, divergence table (gate and error-park placement moved on IAG first, `Track()` edge memory), staged go: local templates in
   each repo first (diffable), then BROTLib 0.20.0 and the pin chain; acceptance stays a hook (strict MONETcommon enums).
   **proposed**, nothing implemented; open: staged go, acceptance units, HalfBROT release, release of the local steps
+- [2026-12-16-altaz-pointing-coefficients-runtime.md](2026-12-16-altaz-pointing-coefficients-runtime.md) —
+  alt-az pointing coefficients settable over MQTT and persistent, so a new model needs no `MAIN` edit and activation (MONET/N
+  first light, Dec 2026). Refused while tracking (decided). **draft, not started**; open: term set, ranges, sender, raw axis
+  positions for the fit. Handover in section 6.
