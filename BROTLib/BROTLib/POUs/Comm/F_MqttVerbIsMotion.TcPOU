@@ -3,8 +3,8 @@
 <POU Name="F_MqttVerbIsMotion" Id="{b177645c-bfe5-41a0-ae3e-056c9eb84d28}" SpecialFunc="None">
 <Declaration><![CDATA[// TRUE for the MQTT command verbs that move something or reset it: the verbs the cabinet switch on Local refuses
 // (specs/design/ui-tiers-and-hmi-gateway.md, 4.1 and 4.4). Not the stop direction (stop, dome_stop) and not the data
-// fields (rightascension, declination, elevation, azimuth, temperature, humidity, pressure, dut1): those pass in
-// both modes. Pure function, so the list is unit-testable.
+// fields (rightascension, declination, elevation, azimuth, temperature, humidity, pressure, dut1, pm_<term>, pm_id):
+// those pass in both modes. pm_apply and pm_reset change where the telescope points, as the offsets do. Pure function, so the list is unit-testable.
 FUNCTION F_MqttVerbIsMotion : BOOL
 VAR_INPUT
 	sVerb		: STRING(255);	// the parameter of the command field
@@ -31,7 +31,9 @@ END_VAR
 	sVerb = 'azimuthoffset' OR
 	sVerb = 'declinationoffset' OR
 	sVerb = 'hourangleoffset' OR
-	sVerb = 'reset';
+	sVerb = 'reset' OR
+	sVerb = 'pm_apply' OR
+	sVerb = 'pm_reset';
 ]]></ST>
 </Implementation>
 </POU>

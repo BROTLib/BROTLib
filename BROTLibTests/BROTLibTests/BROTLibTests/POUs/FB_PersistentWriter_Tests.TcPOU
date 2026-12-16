@@ -1,0 +1,202 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="FB_PersistentWriter_Tests" Id="{16d827fb-6991-4713-a8f0-f328978bc3d0}" SpecialFunc="None">
+    <Declaration><![CDATA[// Tests of BROTLib.FB_PersistentWriter with a simulated write (FB_PersistentWriterProbe).
+FUNCTION_BLOCK FB_PersistentWriter_Tests EXTENDS TcUnit.FB_TestSuite
+VAR
+	fbSeveral	: FB_PersistentWriterProbe;
+	fbDuring	: FB_PersistentWriterProbe;
+	fbFail	: FB_PersistentWriterProbe := (tRetryInterval := T#1H);
+	fbRetry	: FB_PersistentWriterProbe := (tRetryInterval := T#0S);
+	fbWatch	: FB_PersistentWriterProbe := (tWatchdog := T#0S);
+	bOne_Write_For_Several_Requests	: BOOL;
+	bRequest_During_A_Write_Gets_Another	: BOOL;
+	bFailure_Then_New_Request	: BOOL;
+	bFailure_Is_Retried	: BOOL;
+	bWatchdog_Ends_A_Hanging_Write	: BOOL;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[One_Write_For_Several_Requests();
+Request_During_A_Write_Gets_Another();
+Failure_Then_New_Request();
+Failure_Is_Retried();
+Watchdog_Ends_A_Hanging_Write();
+]]></ST>
+    </Implementation>
+    <Method Name="One_Write_For_Several_Requests" Id="{8047c36e-4087-48fb-9a19-84e91d4f3086}">
+      <Declaration><![CDATA[// Requests that wait together become one write.
+METHOD PRIVATE One_Write_For_Several_Requests
+VAR
+	i		: INT;
+	t1		: UDINT;
+	t2		: UDINT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('One_Write_For_Several_Requests');
+IF NOT bOne_Write_For_Several_Requests THEN
+	bOne_Write_For_Several_Requests := TRUE;
+	t1 := fbSeveral.Request();
+	t2 := fbSeveral.Request();
+	AssertTrue(NOT fbSeveral.IsSaved(nTicket := t1), 'not yet saved');
+	fbSeveral.bSimBusy := TRUE;
+	FOR i := 1 TO 3 DO
+		fbSeveral();
+	END_FOR
+	AssertTrue(fbSeveral.bBusy, 'busy');
+	fbSeveral.bSimBusy := FALSE;
+	FOR i := 1 TO 4 DO
+		fbSeveral();
+	END_FOR
+	AssertEquals_UINT(Expected := 1, Actual := fbSeveral.nWrites, Message := 'one write');
+	AssertTrue(fbSeveral.IsSaved(nTicket := t1) AND fbSeveral.IsSaved(nTicket := t2), 'both saved');
+	AssertTrue(NOT fbSeveral.IsSaved(nTicket := 0), 'ticket 0 is none');
+	AssertTrue(NOT fbSeveral.bBusy, 'idle');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Request_During_A_Write_Gets_Another" Id="{68f2edab-e813-4480-9153-e9ec394e34b4}">
+      <Declaration><![CDATA[// The data may already have been copied, so a request during a write is written again.
+METHOD PRIVATE Request_During_A_Write_Gets_Another
+VAR
+	i		: INT;
+	t1		: UDINT;
+	t2		: UDINT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Request_During_A_Write_Gets_Another');
+IF NOT bRequest_During_A_Write_Gets_Another THEN
+	bRequest_During_A_Write_Gets_Another := TRUE;
+	t1 := fbDuring.Request();
+	fbDuring.bSimBusy := TRUE;
+	FOR i := 1 TO 3 DO
+		fbDuring();
+	END_FOR
+	t2 := fbDuring.Request();
+	fbDuring.bSimBusy := FALSE;
+	FOR i := 1 TO 2 DO
+		fbDuring();
+	END_FOR
+	AssertTrue(fbDuring.IsSaved(nTicket := t1), 'first saved');
+	AssertTrue(NOT fbDuring.IsSaved(nTicket := t2), 'second not yet');
+	fbDuring.bSimBusy := TRUE;
+	FOR i := 1 TO 3 DO
+		fbDuring();
+	END_FOR
+	fbDuring.bSimBusy := FALSE;
+	FOR i := 1 TO 4 DO
+		fbDuring();
+	END_FOR
+	AssertEquals_UINT(Expected := 2, Actual := fbDuring.nWrites, Message := 'two writes');
+	AssertTrue(fbDuring.IsSaved(nTicket := t2), 'second saved');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Failure_Then_New_Request" Id="{de2ee595-a51b-487e-94a4-f261fb9c7d78}">
+      <Declaration><![CDATA[// A failed write waits for the retry time, a new request does not.
+METHOD PRIVATE Failure_Then_New_Request
+VAR
+	i		: INT;
+	t1		: UDINT;
+	t2		: UDINT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Failure_Then_New_Request');
+IF NOT bFailure_Then_New_Request THEN
+	bFailure_Then_New_Request := TRUE;
+	t1 := fbFail.Request();
+	fbFail.bSimError := TRUE;
+	FOR i := 1 TO 6 DO
+		fbFail();
+	END_FOR
+	AssertTrue(fbFail.bFailed, 'failed');
+	AssertEquals_UINT(Expected := 1, Actual := fbFail.nWrites, Message := 'no retry before its time');
+	AssertTrue(NOT fbFail.IsSaved(nTicket := t1), 'not saved');
+	fbFail.bSimError := FALSE;
+	t2 := fbFail.Request();
+	fbFail.bSimBusy := TRUE;
+	FOR i := 1 TO 3 DO
+		fbFail();
+	END_FOR
+	fbFail.bSimBusy := FALSE;
+	FOR i := 1 TO 4 DO
+		fbFail();
+	END_FOR
+	AssertEquals_UINT(Expected := 2, Actual := fbFail.nWrites, Message := 'tried at once');
+	AssertTrue(NOT fbFail.bFailed, 'good again');
+	AssertTrue(fbFail.IsSaved(nTicket := t1) AND fbFail.IsSaved(nTicket := t2), 'both saved');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Failure_Is_Retried" Id="{ba5590c6-f84b-4de0-90da-1fe33ed2a3aa}">
+      <Declaration><![CDATA[// Without a new request the write is tried again after tRetryInterval.
+METHOD PRIVATE Failure_Is_Retried
+VAR
+	i		: INT;
+	t1		: UDINT;
+	t2		: UDINT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Failure_Is_Retried');
+IF NOT bFailure_Is_Retried THEN
+	bFailure_Is_Retried := TRUE;
+	t1 := fbRetry.Request();
+	fbRetry.bSimError := TRUE;
+	FOR i := 1 TO 2 DO
+		fbRetry();
+	END_FOR
+	AssertTrue(fbRetry.bFailed, 'failed');
+	fbRetry.bSimError := FALSE;
+	fbRetry.bSimBusy := TRUE;
+	FOR i := 1 TO 4 DO
+		fbRetry();
+	END_FOR
+	fbRetry.bSimBusy := FALSE;
+	FOR i := 1 TO 4 DO
+		fbRetry();
+	END_FOR
+	AssertEquals_UINT(Expected := 2, Actual := fbRetry.nWrites, Message := 'tried again');
+	AssertTrue(fbRetry.IsSaved(nTicket := t1), 'saved');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Watchdog_Ends_A_Hanging_Write" Id="{c37aaf5b-b0a3-4402-870a-d0428f13bc26}">
+      <Declaration><![CDATA[// A write whose BUSY never drops is given up.
+METHOD PRIVATE Watchdog_Ends_A_Hanging_Write
+VAR
+	i		: INT;
+	t1		: UDINT;
+	t2		: UDINT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Watchdog_Ends_A_Hanging_Write');
+IF NOT bWatchdog_Ends_A_Hanging_Write THEN
+	bWatchdog_Ends_A_Hanging_Write := TRUE;
+	t1 := fbWatch.Request();
+	fbWatch.bSimBusy := TRUE;
+	FOR i := 1 TO 5 DO
+		fbWatch();
+	END_FOR
+	AssertTrue(fbWatch.bFailed, 'given up');
+	AssertTrue(NOT fbWatch.bBusy, 'idle');
+	AssertTrue(NOT fbWatch.IsSaved(nTicket := t1), 'not saved');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

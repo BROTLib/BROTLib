@@ -1,0 +1,53 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="FB_PointingModelStub" Id="{38931e0f-a088-4793-ad9e-f02baab8e1ae}" SpecialFunc="None">
+    <Declaration><![CDATA[// A model that is not the 9-term one, as a telescope could bring its own: two terms with formulas of its own, on top of
+// BROTLib.FB_BaseAltAzPointingModel. Proves that another model needs no change in the library.
+//   d(az) = SCALE * sin(az)
+//   d(el) = BEND * cos(el)^2
+FUNCTION_BLOCK FB_PointingModelStub EXTENDS BROTLib.FB_BaseAltAzPointingModel
+VAR CONSTANT
+	cSCALE	: UINT := 1;
+	cBEND	: UINT := 2;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[]]></ST>
+    </Implementation>
+    <Method Name="FB_init" Id="{a62c9d93-acbc-47ec-8f0c-a2ddb2aba2c4}">
+      <Declaration><![CDATA[METHOD FB_init : BOOL
+VAR_INPUT
+	bInitRetains	: BOOL;
+	bInCopyCode		: BOOL;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[sModelType := 'STUB2';
+_DefineTerm(nIndex := cSCALE, sName := 'SCALE', fDefault := 0.0, fLimit := 1.0);
+_DefineTerm(nIndex := cBEND, sName := 'BEND', fDefault := 0.25, fLimit := 0.5);
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Forward" Id="{b58c6025-eb29-4a34-9a11-9dd712401fc3}">
+      <Declaration><![CDATA[METHOD Forward
+VAR_INPUT
+	fAzimuth			: LREAL;
+	fElevation			: LREAL;
+END_VAR
+VAR_OUTPUT
+	fAzimuthOffset		: LREAL;
+	fElevationOffset	: LREAL;
+END_VAR
+VAR
+	fCos				: LREAL;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[fCos := COS(fElevation * BROTLib.GVL_Math.d2r);
+fAzimuthOffset := aTerms[cSCALE].fValue * SIN(fAzimuth * BROTLib.GVL_Math.d2r);
+fElevationOffset := aTerms[cBEND].fValue * fCos * fCos;
+]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

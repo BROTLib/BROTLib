@@ -1,0 +1,15 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <DUT Name="ST_PointingModelTerm" Id="{a22c7041-34ed-4912-a29c-25924c499389}">
+    <Declaration><![CDATA[// One row of the term table of a pointing model (FB_BaseAltAzPointingModel).
+TYPE ST_PointingModelTerm :
+STRUCT
+	sName		: STRING(15);
+	fValue		: LREAL;			// active value, degrees
+	fDefault	: LREAL;			// the FB_init value, restored by ResetToDefault
+	fLimit		: LREAL;			// largest accepted ABS(value), degrees
+END_STRUCT
+END_TYPE
+]]></Declaration>
+  </DUT>
+</TcPlcObject>

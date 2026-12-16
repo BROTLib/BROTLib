@@ -1,0 +1,20 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="F_IsFinite" Id="{7cc37eb9-b3ea-4bee-9c43-71ba62697f91}" SpecialFunc="None">
+    <Declaration><![CDATA[// TRUE for a number that is neither NaN nor infinity. Reads the bits instead of comparing: a comparison with NaN is an
+// invalid floating point operation, which stops the PLC.
+FUNCTION F_IsFinite : BOOL
+VAR_INPUT
+	fValue		: LREAL;
+END_VAR
+VAR
+	nBits		: ULINT;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[MEMCPY(ADR(nBits), ADR(fValue), SIZEOF(nBits));
+F_IsFinite := (nBits AND 16#7FF0000000000000) <> 16#7FF0000000000000;
+]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

@@ -1,0 +1,17 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <DUT Name="ST_PointingTermSet" Id="{538deccc-4e18-487d-9dae-32dc4c5c8d98}">
+    <Declaration><![CDATA[// A whole pointing model as names and values: what a client sends (MQTT), what is stored (persistent) and what is
+// published. 32 entries: the size must not change later, or stored persistent data are lost (the two sets of the
+// equatorial model are already 24 terms).
+TYPE ST_PointingTermSet :
+STRUCT
+	sModelType	: STRING(15);		// filled by the model ('ALTAZ9'); '' = not checked (a set from a client)
+	sModelId	: STRING(31);		// free text of the sender, e.g. the fit date; '' = the built-in values
+	nTerms		: UINT;				// used entries of aTerms
+	aTerms		: ARRAY[1..32] OF ST_PointingTerm;
+END_STRUCT
+END_TYPE
+]]></Declaration>
+  </DUT>
+</TcPlcObject>

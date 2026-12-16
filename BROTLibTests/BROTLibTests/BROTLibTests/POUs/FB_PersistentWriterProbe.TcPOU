@@ -1,0 +1,46 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="FB_PersistentWriterProbe" Id="{b35238b8-712f-497d-af5b-90f400c9b777}" SpecialFunc="None">
+    <Declaration><![CDATA[// FB_PersistentWriter without the ADS write: a test says whether the simulated write is busy or failed.
+FUNCTION_BLOCK FB_PersistentWriterProbe EXTENDS BROTLib.FB_PersistentWriter
+VAR_INPUT
+	bSimBusy	: BOOL;
+	bSimError	: BOOL;
+END_VAR
+VAR_OUTPUT
+	nWrites		: UINT;		// writes started
+END_VAR
+VAR
+	bLastStart	: BOOL;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[SUPER^();
+]]></ST>
+    </Implementation>
+    <Method Name="_Write" Id="{7b0a22e5-ab5f-4f90-9e10-e42f3612d852}">
+      <Declaration><![CDATA[METHOD PROTECTED _Write
+VAR_INPUT
+	bStart		: BOOL;
+END_VAR
+VAR_OUTPUT
+	bRunning	: BOOL;
+	bError		: BOOL;
+	nErrorId	: UDINT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF bStart AND NOT bLastStart THEN
+	nWrites := nWrites + 1;
+END_IF
+bLastStart := bStart;
+bRunning := bStart AND bSimBusy;
+bError := bStart AND bSimError;
+IF bError THEN
+	nErrorId := 1861;
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

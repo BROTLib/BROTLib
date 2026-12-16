@@ -1,44 +1,45 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
   <POU Name="FB_PointingModelForward" Id="{3b34216a-99a1-46fd-aa33-1ded14803937}" SpecialFunc="None">
-    <Declaration><![CDATA[FUNCTION_BLOCK FB_PointingModelForward
+    <Declaration><![CDATA[// The 9-term alt-az pointing model (Tpoint style), used by MONET/N and MONET/S:
+//   d(az) = AOFF - BNP/cos(el) + AN_A*sin(az)*tan(el) - AE_A*cos(az)*tan(el) + NPAE*tan(el)
+//   d(el) = EOFF + AN_E*cos(az) + AE_E*sin(az) + TF*cos(el)
+// The values are set by FB_init (the built-in model) and can be replaced as a whole set at runtime (I_PointingModel).
+// Terms:
+//   AOFF  azimuth encoder zero offset           EOFF  elevation encoder zero offset
+//   BNP   collimation error                      AN_E  azimuth axis misalignment north-south
+//   AN_A  azimuth axis misalignment north-south  AE_E  azimuth axis misalignment east-west
+//   AE_A  azimuth axis misalignment east-west    TF    flexure correction at the horizon
+//   NPAE  non-perpendicularity of the az and el axes
+FUNCTION_BLOCK FB_PointingModelForward EXTENDS FB_BaseAltAzPointingModel
 VAR_INPUT
-	fAzimuth		: LREAL;	// current azimuth of telescope in degrees
-	fElevation		: LREAL;	// current elevation of telescope in degrees
+	fAzimuth			: LREAL;	// current azimuth of telescope in degrees
+	fElevation			: LREAL;	// current elevation of telescope in degrees
 END_VAR
 VAR_OUTPUT
-	fAzimuthOffset	: LREAL;	// calculated azimuth offset of telescope in degrees
+	fAzimuthOffset		: LREAL;	// calculated azimuth offset of telescope in degrees
 	fElevationOffset	: LREAL;	// calculated elevation offset of telescope in degrees
 END_VAR
-VAR
-	AOFF			: LREAL := 0.0;		// azimuth encoder zero offset
-	BNP				: LREAL := 0.0;		// collimation error of the electromagnetic axis
-	AN_A			: LREAL := 0.0;		// azimuth axis offset/misalignment north-south
-	AE_A			: LREAL := 0.0;		// azimuth axis offset/misalignment east-west,
-	NPAE			: LREAL := 0.0;		// Non-perpendicularity between the mount azimuth and elevation axes	
-	
-	EOFF			: LREAL := 0.0;		// elevation encoder zero offset
-	AN_E			: LREAL := 0.0;		// azimuth axis offset/misalignment north-south
-	AE_E			: LREAL := 0.0;		// azimuth axis offset/misalignment east-west
-	TF				: LREAL := 0.0;		// gravitational flexure correction at the horizon	
-	
-	fTanElevation	: LREAL;
-	fCosElevation	: LREAL;
+VAR CONSTANT
+	// row of each term in the table of the base
+	cAOFF		: UINT := 1;
+	cBNP		: UINT := 2;
+	cAN_A		: UINT := 3;
+	cAE_A		: UINT := 4;
+	cNPAE		: UINT := 5;
+	cEOFF		: UINT := 6;
+	cAN_E		: UINT := 7;
+	cAE_E		: UINT := 8;
+	cTF		: UINT := 9;
+	fTermLimit	: LREAL := 2.0;	// deg, every term
 END_VAR
-
 ]]></Declaration>
     <Implementation>
-      <ST><![CDATA[IF fElevation<89.9 THEN
-	fTanElevation := TAN(fElevation * GVL_Math.d2r);
-	fCosElevation := COS(fElevation * GVL_Math.d2r);
-ELSE // clamp values so that we do not run into DIV by zero or overflow
-	fTanElevation := 572.9572133543033;
-	fCosElevation := 0.0017453283658982613;
-END_IF
-
-//d(az)=AOFF-BNP/cos(el)+NPAE*tan(el)+AAN*sin(az)*tan(el)-AAE*cos(az)*tan(el)
-fAzimuthOffset := AOFF - BNP/fCosElevation + AN_A*SIN(fAzimuth * GVL_Math.d2r)*fTanElevation - AE_A*COS(fAzimuth * GVL_Math.d2r)*fTanElevation + NPAE*fTanElevation;
-fElevationOffset := EOFF + AN_E*COS(fAzimuth * GVL_Math.d2r) + AE_E*SIN(fAzimuth * GVL_Math.d2r) + TF*COS(fElevation * GVL_Math.d2r);
+      <ST><![CDATA[Forward(
+	fAzimuth			:= fAzimuth,
+	fElevation			:= fElevation,
+	fAzimuthOffset		=> fAzimuthOffset,
+	fElevationOffset	=> fElevationOffset);
 ]]></ST>
     </Implementation>
     <Method Name="FB_init" Id="{59aa3f30-73ef-43c8-b827-2637c4b7f9b2}">
@@ -46,42 +47,61 @@ fElevationOffset := EOFF + AN_E*COS(fAzimuth * GVL_Math.d2r) + AE_E*SIN(fAzimuth
 VAR_INPUT
 	bInitRetains : BOOL; // if TRUE, the retain variables are initialized (warm start / cold start)
 	bInCopyCode : BOOL;  // if TRUE, the instance afterwards gets moved into the copy code (online change)
-	
+
 	AOFF			: LREAL := 0.0;		// azimuth encoder zero offset
 	BNP				: LREAL := 0.0;		// collimation error of the electromagnetic axis
 	AN_A			: LREAL := 0.0;		// azimuth axis offset/misalignment north-south
 	AE_A			: LREAL := 0.0;		// azimuth axis offset/misalignment east-west,
-	NPAE			: LREAL := 0.0;		// Non-perpendicularity between the mount azimuth and elevation axes	
-	
+	NPAE			: LREAL := 0.0;		// Non-perpendicularity between the mount azimuth and elevation axes
+
 	EOFF			: LREAL := 0.0;		// elevation encoder zero offset
 	AN_E			: LREAL := 0.0;		// azimuth axis offset/misalignment north-south
 	AE_E			: LREAL := 0.0;		// azimuth axis offset/misalignment east-west
-	TF				: LREAL := 0.0;		// gravitational flexure correction at the horizon		
+	TF				: LREAL := 0.0;		// gravitational flexure correction at the horizon
 END_VAR
 ]]></Declaration>
       <Implementation>
-        <ST><![CDATA[THIS^.AOFF := AOFF;
-THIS^.BNP  := BNP;
-THIS^.AN_A := AN_A;
-THIS^.AE_A := AE_A;
-THIS^.NPAE := NPAE;
-THIS^.EOFF := EOFF;
-THIS^.AN_E := AN_E;
-THIS^.AE_E := AE_E;
-THIS^.TF   := TF;
+        <ST><![CDATA[sModelType := 'ALTAZ9';
+_DefineTerm(nIndex := cAOFF, sName := 'AOFF', fDefault := AOFF, fLimit := fTermLimit);
+_DefineTerm(nIndex := cBNP, sName := 'BNP', fDefault := BNP, fLimit := fTermLimit);
+_DefineTerm(nIndex := cAN_A, sName := 'AN_A', fDefault := AN_A, fLimit := fTermLimit);
+_DefineTerm(nIndex := cAE_A, sName := 'AE_A', fDefault := AE_A, fLimit := fTermLimit);
+_DefineTerm(nIndex := cNPAE, sName := 'NPAE', fDefault := NPAE, fLimit := fTermLimit);
+_DefineTerm(nIndex := cEOFF, sName := 'EOFF', fDefault := EOFF, fLimit := fTermLimit);
+_DefineTerm(nIndex := cAN_E, sName := 'AN_E', fDefault := AN_E, fLimit := fTermLimit);
+_DefineTerm(nIndex := cAE_E, sName := 'AE_E', fDefault := AE_E, fLimit := fTermLimit);
+_DefineTerm(nIndex := cTF, sName := 'TF', fDefault := TF, fLimit := fTermLimit);
 ]]></ST>
       </Implementation>
     </Method>
-    <LineIds Name="FB_PointingModelForward">
-      <LineId Id="37" Count="8" />
-      <LineId Id="47" Count="0" />
-      <LineId Id="57" Count="0" />
-      <LineId Id="9" Count="0" />
-    </LineIds>
-    <LineIds Name="FB_PointingModelForward.FB_init">
-      <LineId Id="7" Count="0" />
-      <LineId Id="20" Count="7" />
-      <LineId Id="19" Count="0" />
-    </LineIds>
+    <Method Name="Forward" Id="{f5675ea5-662a-47f7-9ae6-8de9a3cc7809}">
+      <Declaration><![CDATA[METHOD Forward
+VAR_INPUT
+	fAzimuth			: LREAL;	// degrees
+	fElevation			: LREAL;	// degrees
+END_VAR
+VAR_OUTPUT
+	fAzimuthOffset		: LREAL;	// degrees
+	fElevationOffset	: LREAL;	// degrees
+END_VAR
+VAR
+	fTanElevation	: LREAL;
+	fCosElevation	: LREAL;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF fElevation<89.9 THEN
+	fTanElevation := TAN(fElevation * GVL_Math.d2r);
+	fCosElevation := COS(fElevation * GVL_Math.d2r);
+ELSE // clamp values so that we do not run into DIV by zero or overflow
+	fTanElevation := 572.9572133543033;
+	fCosElevation := 0.0017453283658982613;
+END_IF
+
+fAzimuthOffset := aTerms[cAOFF].fValue - aTerms[cBNP].fValue/fCosElevation + aTerms[cAN_A].fValue*SIN(fAzimuth * GVL_Math.d2r)*fTanElevation - aTerms[cAE_A].fValue*COS(fAzimuth * GVL_Math.d2r)*fTanElevation + aTerms[cNPAE].fValue*fTanElevation;
+fElevationOffset := aTerms[cEOFF].fValue + aTerms[cAN_E].fValue*COS(fAzimuth * GVL_Math.d2r) + aTerms[cAE_E].fValue*SIN(fAzimuth * GVL_Math.d2r) + aTerms[cTF].fValue*COS(fElevation * GVL_Math.d2r);
+]]></ST>
+      </Implementation>
+    </Method>
   </POU>
 </TcPlcObject>

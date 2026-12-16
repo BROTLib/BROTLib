@@ -293,6 +293,15 @@
     <Compile Include="POUs\FB_ButtonEnable.TcPOU">
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="Interfaces\I_PersistentWriter.TcIO">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="POUs\FB_PersistentWriter.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="POUs\Pointing\F_PointingRejectText.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="POUs\FB_EventLog.TcPOU">
       <SubType>Code</SubType>
     </Compile>
@@ -336,6 +345,33 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="POUs\Pointing\FB_RefractionShift.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="DUTs\ST_PointingTerm.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="DUTs\ST_PointingTermSet.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="DUTs\ST_PointingModelTerm.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="DUTs\E_PointingReject.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Interfaces\I_PointingModel.TcIO">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Interfaces\I_AltAzPointingModel.TcIO">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Interfaces\I_PointingSetup.TcIO">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="POUs\F_IsFinite.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="POUs\Pointing\FB_BaseAltAzPointingModel.TcPOU">
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="POUs\Pointing\FB_PointingModelForward.TcPOU">
