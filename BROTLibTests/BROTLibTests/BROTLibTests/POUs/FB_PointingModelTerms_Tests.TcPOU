@@ -17,6 +17,7 @@ ApplyTerms_Refuses_Unknown_Term();
 ApplyTerms_Refuses_Missing_Term();
 ApplyTerms_Refuses_Duplicate_Term();
 ApplyTerms_Checks_The_Limit();
+ApplyTerms_Zero_Points_Have_A_Wider_Limit();
 ApplyTerms_Refuses_NaN_And_Infinity();
 ApplyTerms_Checks_The_Model_Type();
 ResetToDefault_Restores_The_Init_Values();
@@ -204,6 +205,59 @@ AssertTrue(Condition := eResult = BROTLib.E_PointingReject.out_of_range, Message
 AssertEquals_STRING(Expected := 'BNP', Actual := sTerm, Message := 'names the term');
 stSet := fbModel.TermSet;
 AssertEquals_LREAL(Expected := 2.0, Actual := stSet.aTerms[2].fValue, Delta := 0.0, Message := 'old set kept');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="ApplyTerms_Zero_Points_Have_A_Wider_Limit" Id="{5e1c7a42-93b8-4d06-8f2a-6b0d4c9e17a3}">
+      <Declaration><![CDATA[// AOFF and EOFF (encoder zero points) take up to 10 deg, the other seven terms stay at 2 deg.
+METHOD PRIVATE ApplyTerms_Zero_Points_Have_A_Wider_Limit
+VAR
+	fbModel		: BROTLib.FB_PointingModelForward(
+					AOFF := 0.1, BNP := 0.02, AN_A := 0.03, AE_A := -0.04, NPAE := 0.05,
+					EOFF := -0.06, AN_E := 0.07, AE_E := -0.08, TF := 0.09);
+	stSet		: BROTLib.ST_PointingTermSet;
+	eResult		: BROTLib.E_PointingReject;
+	sTerm		: STRING(15);
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('ApplyTerms_Zero_Points_Have_A_Wider_Limit');
+// the zero points measured on MONET/N 2026-12-17
+stSet := fbModel.TermSet;
+stSet.aTerms[1].fValue := -2.381;		// AOFF
+stSet.aTerms[6].fValue := -3.572;		// EOFF
+eResult := fbModel.ApplyTerms(stSet := stSet, sTerm => sTerm);
+AssertTrue(Condition := eResult = BROTLib.E_PointingReject.none, Message := 'AOFF -2.381 and EOFF -3.572 are accepted');
+stSet := fbModel.TermSet;
+AssertEquals_LREAL(Expected := -3.572, Actual := stSet.aTerms[6].fValue, Delta := 0.0, Message := 'EOFF is stored');
+// the limit itself, both signs
+stSet.aTerms[1].fValue := 10.0;
+stSet.aTerms[6].fValue := -10.0;
+eResult := fbModel.ApplyTerms(stSet := stSet, sTerm => sTerm);
+AssertTrue(Condition := eResult = BROTLib.E_PointingReject.none, Message := '+-10 deg is accepted');
+// beyond it, each one alone, the old set is kept
+stSet := fbModel.TermSet;
+stSet.aTerms[1].fValue := 10.1;
+eResult := fbModel.ApplyTerms(stSet := stSet, sTerm => sTerm);
+AssertTrue(Condition := eResult = BROTLib.E_PointingReject.out_of_range, Message := 'AOFF 10.1 refused');
+AssertEquals_STRING(Expected := 'AOFF', Actual := sTerm, Message := 'names AOFF');
+stSet := fbModel.TermSet;
+stSet.aTerms[6].fValue := -10.1;
+eResult := fbModel.ApplyTerms(stSet := stSet, sTerm => sTerm);
+AssertTrue(Condition := eResult = BROTLib.E_PointingReject.out_of_range, Message := 'EOFF -10.1 refused');
+AssertEquals_STRING(Expected := 'EOFF', Actual := sTerm, Message := 'names EOFF');
+stSet := fbModel.TermSet;
+AssertEquals_LREAL(Expected := 10.0, Actual := stSet.aTerms[1].fValue, Delta := 0.0, Message := 'old set kept');
+// the other seven stay at 2 deg
+stSet.aTerms[2].fValue := 2.1;			// BNP
+eResult := fbModel.ApplyTerms(stSet := stSet, sTerm => sTerm);
+AssertTrue(Condition := eResult = BROTLib.E_PointingReject.out_of_range, Message := 'BNP 2.1 still refused');
+AssertEquals_STRING(Expected := 'BNP', Actual := sTerm, Message := 'names BNP');
+stSet := fbModel.TermSet;
+stSet.aTerms[9].fValue := 2.1;			// TF
+eResult := fbModel.ApplyTerms(stSet := stSet, sTerm => sTerm);
+AssertTrue(Condition := eResult = BROTLib.E_PointingReject.out_of_range, Message := 'TF 2.1 still refused');
 TEST_FINISHED();
 ]]></ST>
       </Implementation>

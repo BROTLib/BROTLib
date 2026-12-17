@@ -107,7 +107,7 @@ to MQTT or the storage format.
   - The term table: name, value, default, limit per term. `_DefineTerm(nIndex, sName, fDefault, fLimit)` is called by the
     derived `FB_init`. Values are read by index constant, no pointers (they would not survive an online change that
     moves the instance).
-  - `ApplyTerms`: every term of the model exactly once, no unknown name, finite, `ABS(value) <= fLimit` (2 deg for all 9 terms). Checks
+  - `ApplyTerms`: every term of the model exactly once, no unknown name, finite, `ABS(value) <= fLimit` (2 deg for the seven small terms, 10 deg for the zero points `AOFF` and `EOFF`). Checks
     everything first, then writes.
   - `Inverse`: the iteration of `FB_PointingModelInversion` over `THIS^.Forward`. It is not specific to a model.
   - Contract: a term with the value 0 has no effect. Needed for the restore rule in 2.4.
@@ -260,8 +260,11 @@ Decided (Tim, 2026-12-16):
 
 - A change is refused while tracking or slewing, not queued (2.4).
 - Q1: one shared persistent writer in BROTLib (2.5).
-- Q2: limit 2 deg for each of the 9 terms, as a column in the term table (2.2). The largest value today is 0.42 deg (`BNP`,
+- Q2: limit 2 deg for each of the 7 small terms, as a column in the term table (2.2). The largest value today is 0.42 deg (`BNP`,
   MONET/N).
+  Changed 2026-12-17 (Tim): `AOFF` and `EOFF` are encoder zero points, not small corrections: the first zero points measured
+  on MONET/N were -2.4 and -3.6 deg, and the 2 deg limit refused them (`out_of_range`). Their limit is 10 deg, the window of
+  the `pm_*` number parser, per term in the table (`fZeroPointLimit` in `FB_PointingModelForward`); `ApplyTerms` is unchanged.
 - Q3: the elevation/azimuth offsets are cleared after a model change (2.4).
 
 No longer open: the term set, since adding terms later keeps the stored model.

@@ -31,7 +31,8 @@ VAR CONSTANT
 	cAN_E		: UINT := 7;
 	cAE_E		: UINT := 8;
 	cTF		: UINT := 9;
-	fTermLimit	: LREAL := 2.0;	// deg, every term
+	fTermLimit	: LREAL := 2.0;	// deg, the seven small terms (collimation, axis misalignments, flexure)
+	fZeroPointLimit	: LREAL := 10.0;	// deg, AOFF and EOFF: the encoder zero points can be several degrees (MONET/N 2026-12-17: -2.4 and -3.6). Same as the pm_* number window
 END_VAR
 ]]></Declaration>
     <Implementation>
@@ -62,12 +63,12 @@ END_VAR
 ]]></Declaration>
       <Implementation>
         <ST><![CDATA[sModelType := 'ALTAZ9';
-_DefineTerm(nIndex := cAOFF, sName := 'AOFF', fDefault := AOFF, fLimit := fTermLimit);
+_DefineTerm(nIndex := cAOFF, sName := 'AOFF', fDefault := AOFF, fLimit := fZeroPointLimit);
 _DefineTerm(nIndex := cBNP, sName := 'BNP', fDefault := BNP, fLimit := fTermLimit);
 _DefineTerm(nIndex := cAN_A, sName := 'AN_A', fDefault := AN_A, fLimit := fTermLimit);
 _DefineTerm(nIndex := cAE_A, sName := 'AE_A', fDefault := AE_A, fLimit := fTermLimit);
 _DefineTerm(nIndex := cNPAE, sName := 'NPAE', fDefault := NPAE, fLimit := fTermLimit);
-_DefineTerm(nIndex := cEOFF, sName := 'EOFF', fDefault := EOFF, fLimit := fTermLimit);
+_DefineTerm(nIndex := cEOFF, sName := 'EOFF', fDefault := EOFF, fLimit := fZeroPointLimit);
 _DefineTerm(nIndex := cAN_E, sName := 'AN_E', fDefault := AN_E, fLimit := fTermLimit);
 _DefineTerm(nIndex := cAE_E, sName := 'AE_E', fDefault := AE_E, fLimit := fTermLimit);
 _DefineTerm(nIndex := cTF, sName := 'TF', fDefault := TF, fLimit := fTermLimit);
