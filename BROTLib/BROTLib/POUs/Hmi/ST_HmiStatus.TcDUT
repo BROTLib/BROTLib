@@ -55,6 +55,9 @@ STRUCT
 	bLocalPowerOnActive	: BOOL;			// the operation runs: only the stop commands are accepted
 	eLocalPowerOnBlock	: E_LocalOperationBlock;
 	eLocalOperation		: E_LocalOperation;	// which operation is armed or running (contract 1.5)
+	// pendant (I_PendantStatus, contract 1.6)
+	bPendantSelector	: BOOL;			// wired: nPendantSelector is valid
+	nPendantSelector	: UINT;			// program selector of the pendant, 0-15; 0 = pendant disconnected or selector at 0
 END_STRUCT
 END_TYPE
 ]]></Declaration>

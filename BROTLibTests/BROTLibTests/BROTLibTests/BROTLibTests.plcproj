@@ -67,6 +67,9 @@
     <Compile Include="POUs\FB_AxisStub.TcPOU">
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="POUs\FB_PendantStatusStub.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="POUs\FB_LocalOperationStub.TcPOU">
       <SubType>Code</SubType>
     </Compile>

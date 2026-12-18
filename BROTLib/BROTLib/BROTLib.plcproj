@@ -85,6 +85,9 @@
     <Compile Include="Interfaces\I_SafetyDiagnostics.TcIO">
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="Interfaces\I_PendantStatus.TcIO">
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="Interfaces\I_LocalOperation.TcIO">
       <SubType>Code</SubType>
     </Compile>

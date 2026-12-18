@@ -1,0 +1,16 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <Itf Name="I_PendantStatus" Id="{413e770f-49b3-4f03-84b9-4f55418c6b48}">
+    <Declaration><![CDATA[// Optional: what the hand pendant shows, for the HMI (contract 1.6): the program selector, so the HMI can say what the
+// selected number does while the pendant enable key is on.
+INTERFACE I_PendantStatus
+]]></Declaration>
+    <Property Name="Selector" Id="{fbb30c75-2c4a-4434-a972-35e55f448825}">
+      <Declaration><![CDATA[// The program selector of the pendant (BCD, 0-15) as read, 0 = pendant disconnected or selector at 0.
+PROPERTY Selector : UINT]]></Declaration>
+      <Get Name="Get" Id="{2990c49e-c60f-4749-b04a-b13d4eb6761c}">
+        <Declaration><![CDATA[]]></Declaration>
+      </Get>
+    </Property>
+  </Itf>
+</TcPlcObject>
