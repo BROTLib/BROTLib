@@ -1,4 +1,4 @@
-# UI tiers and the HMI gateway (`FB_HmiGateway`, `I_Cabinet`)
+﻿# UI tiers and the HMI gateway (`FB_HmiGateway`, `I_Cabinet`)
 
 Date: 2026-11-04, refreshed 2026-11-15 against BROTLib 0.25.0. Status: **BROTLib part implemented** (X1-X10, one PR against
 `develop`, see section 13 and 5.9); the other repositories and BROTweb are still to do.
@@ -503,6 +503,12 @@ MQTT `power` and `park` verbs stay refused on Local. A park runs the park stages
 again, never online. Status: `bLocalPowerOn` (wired), `bLocalPowerOnAvailable`, `bLocalPowerOnArmed`, `bLocalPowerOnActive`,
 `eLocalPowerOnBlock` (the 1.3 names now cover every local operation) and `eLocalOperation` (1.5: which one is armed or running).
 MONETcommon implements it in `FB_MonetLocalOperation`.
+
+### 5.3.2 Pendant selector (MONET, contract 1.6)
+
+The optional `ipPendant : I_PendantStatus` gives the HMI the program selector of the hand pendant (`Selector`, BCD 0-15, 0 = disconnected or
+selector at 0). Status: `bPendantSelector` (wired) and `nPendantSelector`. BROTweb shows what each number does while `bPendantActive`
+(the enable key) is on and highlights the current one. MONETcommon implements it in `FB_MonetPendantControl`.
 
 ### 5.4 RPC methods
 
