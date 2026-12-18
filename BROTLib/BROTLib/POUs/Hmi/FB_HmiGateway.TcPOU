@@ -27,6 +27,7 @@ VAR_INPUT
 	ipTelescopeStatus	: I_TelescopeStatus;	// optional, same object as ipAltAz/ipRaDec
 	ipSafety			: I_SafetyDiagnostics;	// optional
 	ipLocalOperation	: I_LocalOperation;		// optional: a power-on or park on Local where Local suspends the telescope (MONET)
+	ipPendant			: I_PendantStatus;		// optional: the pendant selector for the HMI (MONET)
 	bTelescopeRunsInLocal	: BOOL;				// project constant: TRUE where the telescope control runs with the switch on Local (IAG50cm),
 												//   FALSE where Local suspends it (MONETS, MONETN); replaced by NOT ipTelescopeStatus.Suspended where wired
 	tJogTimeout			: TIME := T#400MS;		// dead-man timeout: no Jog call for this long releases the jog (the HMI calls at least every 150 ms)
@@ -1395,6 +1396,14 @@ stStatus.bSafetyError := bSafetyError;
 stStatus.bPendantActive := bPendant;
 stStatus.bHmiMotionAllowed := bMotionAllowed;
 stStatus.bTelescopeCommands := bTelescopeCmds;
+
+// pendant selector
+stStatus.bPendantSelector := ipPendant <> 0;
+IF ipPendant <> 0 THEN
+	stStatus.nPendantSelector := ipPendant.Selector;
+ELSE
+	stStatus.nPendantSelector := 0;
+END_IF
 
 // local power-on
 stStatus.bLocalPowerOn := ipLocalOperation <> 0;

@@ -34,6 +34,7 @@ Duplicate_Axis_Roles_Are_A_Config_Error();
 TelescopeName_Is_Published_Empty_And_Truncated();
 LocalPowerOn_Is_Requested_And_Blocks_Motion();
 LocalPark_Is_Requested_And_Blocks_Motion();
+Pendant_Selector_Is_Published();
 ]]></ST>
 </Implementation>
 <Method Name="LocalPowerOn_Is_Requested_And_Blocks_Motion" Id="{fa9f9ffb-987e-48ad-86b0-c49da6c71e99}">
@@ -63,6 +64,38 @@ AssertTrue(Condition := fbHmi.HomeAxis(1) = BROTLib.E_HmiResult.rejected_busy, M
 AssertTrue(Condition := fbHmi.LocalPowerOn() = BROTLib.E_HmiResult.rejected_busy, Message := 'second request busy');
 AssertFalse(Condition := fbHmi.stStatus.bHmiMotionAllowed, Message := 'motion widgets disabled');
 AssertTrue(Condition := fbHmi.stStatus.bLocalPowerOnActive, Message := 'status published');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+<Method Name="Pendant_Selector_Is_Published" Id="{60299266-77ee-4b30-bc39-849b41d792d3}">
+      <Declaration><![CDATA[// Contract 1.6: the pendant selector is published where I_PendantStatus is wired, 0 and not wired where it is not.
+METHOD PRIVATE Pendant_Selector_Is_Published
+VAR
+	fbHmi		: BROTLib.FB_HmiGateway;
+	cabinet		: FB_CabinetStub;
+	axis		: FB_AxisStub(comm := 0);
+	pendant		: FB_PendantStatusStub;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Pendant_Selector_Is_Published');
+Wire(fbHmi, cabinet, axis);
+AssertTrue(Condition := BROTLib.GVL_Hmi.CONTRACT_MINOR >= 6, Message := 'contract minor covers the pendant selector');
+AssertFalse(Condition := fbHmi.stStatus.bPendantSelector, Message := 'not wired');
+AssertEquals_UINT(Expected := 0, Actual := fbHmi.stStatus.nPendantSelector, Message := 'not wired: 0');
+fbHmi.ipPendant := pendant;
+pendant.SetSelector(7);
+fbHmi();
+AssertTrue(Condition := fbHmi.stStatus.bPendantSelector, Message := 'wired');
+AssertEquals_UINT(Expected := 7, Actual := fbHmi.stStatus.nPendantSelector, Message := 'selector 7');
+pendant.SetSelector(15);
+fbHmi();
+AssertEquals_UINT(Expected := 15, Actual := fbHmi.stStatus.nPendantSelector, Message := 'selector 15');
+pendant.SetSelector(0);
+fbHmi();
+AssertTrue(Condition := fbHmi.stStatus.bPendantSelector, Message := 'still wired at 0');
+AssertEquals_UINT(Expected := 0, Actual := fbHmi.stStatus.nPendantSelector, Message := 'selector 0');
 TEST_FINISHED();
 ]]></ST>
       </Implementation>
