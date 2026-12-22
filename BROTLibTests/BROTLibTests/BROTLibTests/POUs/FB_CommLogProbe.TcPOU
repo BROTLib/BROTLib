@@ -49,5 +49,26 @@ _SendLogLine := TRUE;
 ]]></ST>
       </Implementation>
     </Method>
+    <Method Name="SetHostName" Id="{42f9fe4a-a147-40cc-85e8-2d67167e71cd}">
+      <Declaration><![CDATA[// Stands for the host name lookup of the body, which is not called.
+METHOD SetHostName
+VAR_INPUT
+	sName	: STRING(255);
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[HostName := sName;
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="FieldSendsRefused" Id="{d0d04b30-a6a2-48ea-ba38-589964077613}">
+      <Declaration><![CDATA[// Telemetry lines that were handed to the MQTT client and refused by it.
+METHOD FieldSendsRefused : INT
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[FieldSendsRefused := deliveryFailed;
+]]></ST>
+      </Implementation>
+    </Method>
   </POU>
 </TcPlcObject>
