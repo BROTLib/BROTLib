@@ -737,20 +737,25 @@ END_IF
 sLevel := F_EscapeInfluxTag(level, TRUE);
 sEscapedMessage := F_EscapeInfluxString(message);
 
-// a long message is shortened so that the line fits the 255 character buffer and its closing quote is kept:
-// 255 minus 'log,host=' (9), ',level=' (7), ' message="' (10) and the closing '"' (1)
-nMaxMessage := 255 - 27 - LEN(sHost) - LEN(sLevel);
-sEscapedMessage := F_TruncateInfluxEscaped(sEscapedMessage, nMaxMessage);
+// a long message is shortened so that the line stays below 255 characters (a full buffer counts as cut off, see below)
+// and its closing quote is kept: 254 minus 'log,host=' (9), ',level=' (7), ' message="' (10) and the closing '"' (1)
+nMaxMessage := 254 - 27 - LEN(sHost) - LEN(sLevel);
+IF nMaxMessage > 0 THEN
+	sEscapedMessage := F_TruncateInfluxEscaped(sEscapedMessage, nMaxMessage);
 
-fbFormat(
-	sFormat := 'log%s,level=%s message="%s"',
-	arg1 	:= F_STRING(sHostTag),
-	arg2 	:= F_STRING(sLevel),
-	arg3 	:= F_STRING(sEscapedMessage),
-	sOut 	=> sPayloadPub,
-	bError 	=> bError,
-	nErrID 	=> nErrID
-);
+	fbFormat(
+		sFormat := 'log%s,level=%s message="%s"',
+		arg1 	:= F_STRING(sHostTag),
+		arg2 	:= F_STRING(sLevel),
+		arg3 	:= F_STRING(sEscapedMessage),
+		sOut 	=> sPayloadPub,
+		bError 	=> bError,
+		nErrID 	=> nErrID
+	);
+ELSE
+	// no room for a message. Decided here: FB_FormatString does not report every line that it cuts off
+	bError := TRUE;
+END_IF
 
 // still too long (very long host name or level): publish nothing rather than a broken line
 IF bError OR LEN(sPayloadPub) >= 255 THEN

@@ -23,6 +23,7 @@ VAR
 	pr10	: FB_CommLogProbe;
 	pr11	: FB_CommLogProbe;
 	pr12	: FB_CommLogProbe;
+	pr13	: FB_CommLogProbe;
 	bQueue_Fifo_Order	: BOOL;
 	bQueue_Wraparound_Keeps_Order	: BOOL;
 	bQueue_Full_Overwrites_Oldest	: BOOL;
@@ -40,6 +41,7 @@ VAR
 	bTwo_Event_Logs_Keep_Edge_Order	: BOOL;
 	bLog_Without_Host_Name_Has_No_Host_Tag	: BOOL;
 	bField_Is_Not_Published_Without_Host_Name	: BOOL;
+	bLong_Message_Is_Shortened_And_Sent	: BOOL;
 END_VAR
 ]]></Declaration>
     <Implementation>
@@ -60,6 +62,7 @@ Method_Local_Event_Logs_Are_Delivered();
 Two_Event_Logs_Keep_Edge_Order();
 Log_Without_Host_Name_Has_No_Host_Tag();
 Field_Is_Not_Published_Without_Host_Name();
+Long_Message_Is_Shortened_And_Sent();
 ]]></ST>
     </Implementation>
     <Method Name="FireOnce" Id="{4f1e3075-a790-469c-b6e3-7bc263c90ab4}">
@@ -546,6 +549,32 @@ IF NOT bField_Is_Not_Published_Without_Host_Name THEN
 	bOk := pr12.PublishBOOL(domain := 'diagnostics', location := 'base', parameter := 'SafetyEstop', value := TRUE);
 	AssertFalse(Condition := bOk, Message := 'published');
 	AssertEquals_INT(Expected := 0, Actual := pr12.FieldSendsRefused(), Message := 'handed to the client');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Long_Message_Is_Shortened_And_Sent" Id="{34b0a444-615e-4054-bd5a-00f7ff8cca39}">
+      <Declaration><![CDATA[// A message that does not fit is cut so that the line is 254 characters long and still ends with its closing quote.
+METHOD PRIVATE Long_Message_Is_Shortened_And_Sent
+VAR
+	sMessage : STRING(255) := 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+	bOk : BOOL;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Long_Message_Is_Shortened_And_Sent');
+IF NOT bLong_Message_Is_Shortened_And_Sent THEN
+	bLong_Message_Is_Shortened_And_Sent := TRUE;
+	pr13.SetHostName('CX-1234');
+	pr13.bLinkUp := TRUE;
+	bOk := pr13.PublishLog(level := 'INFO', message := sMessage);
+	pr13._DrainLog();
+	AssertTrue(Condition := bOk, Message := 'accepted');
+	AssertEquals_INT(Expected := 0, Actual := pr13.logDropped, Message := 'logDropped');
+	AssertEquals_INT(Expected := 1, Actual := pr13.nSent, Message := 'sent');
+	AssertEquals_INT(Expected := 254, Actual := LEN(pr13.aSent[1]), Message := 'line length');
+	AssertEquals_STRING(Expected := 'A"', Actual := RIGHT(pr13.aSent[1], 2), Message := 'closing quote');
 	TEST_FINISHED();
 END_IF
 ]]></ST>
