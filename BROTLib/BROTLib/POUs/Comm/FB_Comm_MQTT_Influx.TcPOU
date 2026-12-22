@@ -525,7 +525,14 @@ VAR
 	sFormat			: STRING(40);
 END_VAR]]></Declaration>
       <Implementation>
-        <ST><![CDATA[//sPayloadPub := 'environment,location=roof,host=CX-4E6032 ';
+        <ST><![CDATA[// The host name is not known in the first cycles after a PLC start. An empty tag value is no valid line, and a line
+// without the host tag would be a separate series, so nothing is published until then; the caller sends the value again.
+IF HostName = '' THEN
+	_PublishField := FALSE;
+	RETURN;
+END_IF
+
+//sPayloadPub := 'environment,location=roof,host=CX-4E6032 ';
 // tag values and the field key are escaped (a space or comma in the host name would break the line); sFieldVal is
 // the field value already typed by the caller (BROTLib#4)
 sDomain := F_EscapeInfluxTag(domain, FALSE);
@@ -706,11 +713,9 @@ VAR_INPUT
 END_VAR
 VAR
 	sPayloadPub		: STRING(255) := '';
-	fbFormat		: FB_FormatString;
-	bError			: BOOL;
-	nErrID			: UDINT;
 	sEscapedMessage	: STRING(255);
 	sHost			: STRING(255);
+	sHostTag		: STRING(255);	// ',host=<name>', or empty while the host name is not known
 	sLevel			: STRING(255);
 	nMaxMessage		: INT;
 	sInfo			: STRING(255);
@@ -721,26 +726,32 @@ END_VAR]]></Declaration>
       <Implementation>
         <ST><![CDATA[//sPayloadPub := 'environment,location=roof,host=CX-4E6032 ';
 sHost := F_EscapeInfluxTag(HostName, TRUE);
+// The line is built now and sent later, so a line logged in the first cycles after a PLC start has no host name yet.
+// The tag is left out then: 'host=' without a value is no valid line and Telegraf drops it.
+IF sHost <> '' THEN
+	sHostTag := CONCAT(',host=', sHost);
+END_IF
 sLevel := F_EscapeInfluxTag(level, TRUE);
 sEscapedMessage := F_EscapeInfluxString(message);
 
-// a long message is shortened so that the line fits the 255 character buffer and its closing quote is kept:
-// 255 minus 'log,host=' (9), ',level=' (7), ' message="' (10) and the closing '"' (1)
-nMaxMessage := 255 - 27 - LEN(sHost) - LEN(sLevel);
-sEscapedMessage := F_TruncateInfluxEscaped(sEscapedMessage, nMaxMessage);
+// a long message is shortened so that the line stays below 255 characters (a full buffer counts as cut off)
+// and its closing quote is kept: 254 minus 'log,host=' (9), ',level=' (7), ' message="' (10) and the closing '"' (1)
+nMaxMessage := 254 - 27 - LEN(sHost) - LEN(sLevel);
+IF nMaxMessage > 0 THEN
+	sEscapedMessage := F_TruncateInfluxEscaped(sEscapedMessage, nMaxMessage);
 
-fbFormat(
-	sFormat := 'log,host=%s,level=%s message="%s"',
-	arg1 	:= F_STRING(sHost),
-	arg2 	:= F_STRING(sLevel),
-	arg3 	:= F_STRING(sEscapedMessage),
-	sOut 	=> sPayloadPub,
-	bError 	=> bError,
-	nErrID 	=> nErrID
-);
+	// CONCAT and not FB_FormatString: close to 255 characters that one refused a line that fits and accepted one that
+	// does not. The length is known here, so nothing is cut off.
+	sPayloadPub := CONCAT('log', sHostTag);
+	sPayloadPub := CONCAT(sPayloadPub, ',level=');
+	sPayloadPub := CONCAT(sPayloadPub, sLevel);
+	sPayloadPub := CONCAT(sPayloadPub, ' message="');
+	sPayloadPub := CONCAT(sPayloadPub, sEscapedMessage);
+	sPayloadPub := CONCAT(sPayloadPub, '"');
+END_IF
 
-// still too long (very long host name or level): publish nothing rather than a broken line
-IF bError OR LEN(sPayloadPub) >= 255 THEN
+// no room for a message (very long host name or level): publish nothing rather than a broken line
+IF nMaxMessage <= 0 THEN
 	published := FALSE;
 	IF logDropped < 32767 THEN
 		logDropped := logDropped + 1;

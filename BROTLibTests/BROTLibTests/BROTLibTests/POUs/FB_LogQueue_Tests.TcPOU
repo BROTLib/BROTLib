@@ -21,6 +21,9 @@ VAR
 	pr8	: FB_CommLogProbe;
 	pr9	: FB_CommLogProbe;
 	pr10	: FB_CommLogProbe;
+	pr11	: FB_CommLogProbe;
+	pr12	: FB_CommLogProbe;
+	pr13	: FB_CommLogProbe;
 	bQueue_Fifo_Order	: BOOL;
 	bQueue_Wraparound_Keeps_Order	: BOOL;
 	bQueue_Full_Overwrites_Oldest	: BOOL;
@@ -36,6 +39,9 @@ VAR
 	bEventLog_Is_Not_Pending_While_Broker_Is_Away	: BOOL;
 	bMethod_Local_Event_Logs_Are_Delivered	: BOOL;
 	bTwo_Event_Logs_Keep_Edge_Order	: BOOL;
+	bLog_Without_Host_Name_Has_No_Host_Tag	: BOOL;
+	bField_Is_Not_Published_Without_Host_Name	: BOOL;
+	bLong_Message_Is_Shortened_And_Sent	: BOOL;
 END_VAR
 ]]></Declaration>
     <Implementation>
@@ -54,6 +60,9 @@ Too_Long_Line_Is_Not_Queued();
 EventLog_Is_Not_Pending_While_Broker_Is_Away();
 Method_Local_Event_Logs_Are_Delivered();
 Two_Event_Logs_Keep_Edge_Order();
+Log_Without_Host_Name_Has_No_Host_Tag();
+Field_Is_Not_Published_Without_Host_Name();
+Long_Message_Is_Shortened_And_Sent();
 ]]></ST>
     </Implementation>
     <Method Name="FireOnce" Id="{4f1e3075-a790-469c-b6e3-7bc263c90ab4}">
@@ -497,6 +506,75 @@ IF NOT bTwo_Event_Logs_Keep_Edge_Order THEN
 	AssertTrue(Condition := FIND(pr10.aSent[1], 'A on') > 0, Message := 'line 1');
 	AssertTrue(Condition := FIND(pr10.aSent[2], 'B on') > 0, Message := 'line 2');
 	AssertTrue(Condition := FIND(pr10.aSent[3], 'A off') > 0, Message := 'line 3');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Log_Without_Host_Name_Has_No_Host_Tag" Id="{7953a53c-1e3c-4a49-b252-3213c6d374a9}">
+      <Declaration><![CDATA[// A line logged before the host name is known leaves the tag out ('host=' is invalid line protocol); later lines have it.
+METHOD PRIVATE Log_Without_Host_Name_Has_No_Host_Tag
+VAR
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Log_Without_Host_Name_Has_No_Host_Tag');
+IF NOT bLog_Without_Host_Name_Has_No_Host_Tag THEN
+	bLog_Without_Host_Name_Has_No_Host_Tag := TRUE;
+	pr11.bLinkUp := FALSE;
+	pr11.PublishLog(level := 'INFO', message := 'early');
+	pr11.SetHostName('CX-1234');
+	pr11.PublishLog(level := 'INFO', message := 'late');
+	pr11.bLinkUp := TRUE;
+	pr11._DrainLog();
+	AssertEquals_INT(Expected := 2, Actual := pr11.nSent, Message := 'sent');
+	AssertEquals_STRING(Expected := 'log,level=INFO message="early"', Actual := pr11.aSent[1], Message := 'before the host name');
+	AssertEquals_STRING(Expected := 'log,host=CX-1234,level=INFO message="late"', Actual := pr11.aSent[2], Message := 'with the host name');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Field_Is_Not_Published_Without_Host_Name" Id="{5559a738-0909-4ed9-b1f2-f52f1a1355d2}">
+      <Declaration><![CDATA[// Telemetry is held back until the host name is known: the line does not even reach the MQTT client.
+METHOD PRIVATE Field_Is_Not_Published_Without_Host_Name
+VAR
+	bOk : BOOL;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Field_Is_Not_Published_Without_Host_Name');
+IF NOT bField_Is_Not_Published_Without_Host_Name THEN
+	bField_Is_Not_Published_Without_Host_Name := TRUE;
+	bOk := pr12.PublishBOOL(domain := 'diagnostics', location := 'base', parameter := 'SafetyEstop', value := TRUE);
+	AssertFalse(Condition := bOk, Message := 'published');
+	AssertEquals_INT(Expected := 0, Actual := pr12.FieldSendsRefused(), Message := 'handed to the client');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Long_Message_Is_Shortened_And_Sent" Id="{34b0a444-615e-4054-bd5a-00f7ff8cca39}">
+      <Declaration><![CDATA[// A message that does not fit is cut so that the line is 254 characters long and still ends with its closing quote.
+METHOD PRIVATE Long_Message_Is_Shortened_And_Sent
+VAR
+	sMessage : STRING(255) := 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+	bOk : BOOL;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Long_Message_Is_Shortened_And_Sent');
+IF NOT bLong_Message_Is_Shortened_And_Sent THEN
+	bLong_Message_Is_Shortened_And_Sent := TRUE;
+	pr13.SetHostName('CX-1234');
+	pr13.bLinkUp := TRUE;
+	bOk := pr13.PublishLog(level := 'INFO', message := sMessage);
+	pr13._DrainLog();
+	AssertTrue(Condition := bOk, Message := 'accepted');
+	AssertEquals_INT(Expected := 0, Actual := pr13.logDropped, Message := 'logDropped');
+	AssertEquals_INT(Expected := 1, Actual := pr13.nSent, Message := 'sent');
+	AssertEquals_INT(Expected := 254, Actual := LEN(pr13.aSent[1]), Message := 'line length');
+	AssertEquals_STRING(Expected := 'A"', Actual := RIGHT(pr13.aSent[1], 2), Message := 'closing quote');
 	TEST_FINISHED();
 END_IF
 ]]></ST>
