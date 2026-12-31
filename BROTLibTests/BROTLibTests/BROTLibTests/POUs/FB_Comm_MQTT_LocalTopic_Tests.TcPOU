@@ -1,0 +1,199 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+<POU Name="FB_Comm_MQTT_LocalTopic_Tests" Id="{aed8c333-0ab8-424f-9c73-8f766d4408e1}" SpecialFunc="None">
+<Declaration><![CDATA[// Tests for the second command topic of BROTLib.FB_Comm_MQTT (sTopicSubLocal, IAG50cm): the cabinet switch on Local locks out
+// the main topic completely, the second topic works in both positions, and the two never share a target.
+FUNCTION_BLOCK FB_Comm_MQTT_LocalTopic_Tests EXTENDS TcUnit.FB_TestSuite
+VAR
+	fbComm	: BROTLib.FB_Comm_MQTT_Influx;
+	stub	: FB_TelescopeStub;
+	cabinet	: FB_CabinetStub;
+	bLocal_Ignores_The_Main_Topic	: BOOL;
+	bLocal_Topic_Works_In_Both_Positions	: BOOL;
+	bRemote_Accepts_The_Main_Topic	: BOOL;
+	bTopics_Do_Not_Share_Coordinates	: BOOL;
+	bTurning_The_Switch_Clears_The_Buffers	: BOOL;
+	bWithout_Second_Topic_Nothing_Changes	: BOOL;
+END_VAR
+VAR CONSTANT
+	MAIN_TOPIC	: STRING := '50cm/Telescope/SET';
+	LOCAL_TOPIC	: STRING := '50cm/Local/SET';
+END_VAR
+]]></Declaration>
+<Implementation>
+<ST><![CDATA[Local_Ignores_The_Main_Topic();
+Local_Topic_Works_In_Both_Positions();
+Remote_Accepts_The_Main_Topic();
+Topics_Do_Not_Share_Coordinates();
+Turning_The_Switch_Clears_The_Buffers();
+Without_Second_Topic_Nothing_Changes();
+]]></ST>
+</Implementation>
+<Method Name="ResetHandler" Id="{de73e5a0-a945-41bd-a4a2-f7ef0a3aaf89}">
+<Declaration><![CDATA[// Back to a clean state: two topics, Remote, empty buffers (turning the switch clears them), counters reset.
+METHOD PRIVATE ResetHandler
+VAR_INPUT
+END_VAR
+]]></Declaration>
+<Implementation>
+<ST><![CDATA[fbComm.Telescope := stub;
+fbComm.Cabinet := cabinet;
+fbComm.sTopicSub := MAIN_TOPIC;
+fbComm.sTopicSubLocal := LOCAL_TOPIC;
+cabinet.eMode := BROTLib.E_ControlMode.local;
+fbComm._HandleTopic(sTopic := LOCAL_TOPIC, sPayload := '');
+cabinet.eMode := BROTLib.E_ControlMode.remote;
+fbComm._HandleTopic(sTopic := LOCAL_TOPIC, sPayload := '');
+stub.ClearCounters();
+stub.fReadyState := 1.0;
+]]></ST>
+</Implementation>
+</Method>
+<Method Name="Local_Ignores_The_Main_Topic" Id="{f312efaa-9ce8-4024-a798-28b5d6af50b3}">
+<Declaration><![CDATA[// In Local everything on the main topic is ignored, the stop and the weather too; the answer is on the log topic.
+METHOD PRIVATE Local_Ignores_The_Main_Topic
+VAR
+	nQueued	: UINT;
+	stW		: BROTLib.ST_Weather;
+END_VAR
+]]></Declaration>
+<Implementation>
+<ST><![CDATA[TEST('Local_Ignores_The_Main_Topic');
+IF NOT bLocal_Ignores_The_Main_Topic THEN
+	bLocal_Ignores_The_Main_Topic := TRUE;
+	ResetHandler();
+	cabinet.eMode := BROTLib.E_ControlMode.local;
+	nQueued := fbComm.logQueued;
+	fbComm._HandleTopic(sTopic := MAIN_TOPIC, sPayload := 'command park=1');
+	fbComm._HandleTopic(sTopic := MAIN_TOPIC, sPayload := 'command stop=1');
+	fbComm._HandleTopic(sTopic := MAIN_TOPIC, sPayload := 'command dome_stop=1');
+	AssertEquals_INT(Expected := 0, Actual := stub.nOther, Message := 'park and stop not forwarded');
+	AssertEquals_UINT(Expected := nQueued + 3, Actual := fbComm.logQueued, Message := 'one log line per command');
+	fbComm._HandleTopic(sTopic := MAIN_TOPIC, sPayload := 'command temperature=12.5');
+	stW := fbComm.Weather;
+	AssertFalse(stW.bTemperatureValid, 'weather not taken');
+	AssertEquals_UINT(Expected := nQueued + 3, Actual := fbComm.logQueued, Message := 'no log line for a data field');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+</Implementation>
+</Method>
+<Method Name="Local_Topic_Works_In_Both_Positions" Id="{b77c1fee-a915-4735-95c1-c43b9b1da5cc}">
+<Declaration><![CDATA[// The second topic is accepted in Local and in Remote.
+METHOD PRIVATE Local_Topic_Works_In_Both_Positions
+VAR
+END_VAR
+]]></Declaration>
+<Implementation>
+<ST><![CDATA[TEST('Local_Topic_Works_In_Both_Positions');
+IF NOT bLocal_Topic_Works_In_Both_Positions THEN
+	bLocal_Topic_Works_In_Both_Positions := TRUE;
+	ResetHandler();
+	cabinet.eMode := BROTLib.E_ControlMode.local;
+	fbComm._HandleTopic(sTopic := LOCAL_TOPIC, sPayload := 'command park=1');
+	fbComm._HandleTopic(sTopic := LOCAL_TOPIC, sPayload := 'command stop=1');
+	fbComm._HandleTopic(sTopic := LOCAL_TOPIC, sPayload := 'command rightascension=10.5,declination=20.5,track=1');
+	AssertEquals_INT(Expected := 2, Actual := stub.nOther, Message := 'Local: park and stop forwarded');
+	AssertEquals_INT(Expected := 1, Actual := stub.nTrack, Message := 'Local: track forwarded');
+	cabinet.eMode := BROTLib.E_ControlMode.remote;
+	fbComm._HandleTopic(sTopic := LOCAL_TOPIC, sPayload := 'command park=1');
+	AssertEquals_INT(Expected := 3, Actual := stub.nOther, Message := 'Remote: park forwarded');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+</Implementation>
+</Method>
+<Method Name="Remote_Accepts_The_Main_Topic" Id="{e9090a97-35b5-4009-9f72-4a04e78e8e47}">
+<Declaration><![CDATA[// In Remote the main topic works as before.
+METHOD PRIVATE Remote_Accepts_The_Main_Topic
+VAR
+END_VAR
+]]></Declaration>
+<Implementation>
+<ST><![CDATA[TEST('Remote_Accepts_The_Main_Topic');
+IF NOT bRemote_Accepts_The_Main_Topic THEN
+	bRemote_Accepts_The_Main_Topic := TRUE;
+	ResetHandler();
+	fbComm._HandleTopic(sTopic := MAIN_TOPIC, sPayload := 'command park=1');
+	fbComm._HandleTopic(sTopic := MAIN_TOPIC, sPayload := 'command stop=1');
+	AssertEquals_INT(Expected := 2, Actual := stub.nOther, Message := 'park and stop forwarded');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+</Implementation>
+</Method>
+<Method Name="Topics_Do_Not_Share_Coordinates" Id="{114e836b-2aae-452b-afac-5c019e1060f2}">
+<Declaration><![CDATA[// Half a target from one client is never completed by the other one.
+METHOD PRIVATE Topics_Do_Not_Share_Coordinates
+VAR
+END_VAR
+]]></Declaration>
+<Implementation>
+<ST><![CDATA[TEST('Topics_Do_Not_Share_Coordinates');
+IF NOT bTopics_Do_Not_Share_Coordinates THEN
+	bTopics_Do_Not_Share_Coordinates := TRUE;
+	ResetHandler();
+	fbComm._HandleTopic(sTopic := MAIN_TOPIC, sPayload := 'command rightascension=10.5');
+	fbComm._HandleTopic(sTopic := LOCAL_TOPIC, sPayload := 'command declination=20.5');
+	fbComm._HandleTopic(sTopic := LOCAL_TOPIC, sPayload := 'command track=1');
+	AssertEquals_INT(Expected := 0, Actual := stub.nTrack, Message := 'incomplete, dropped');
+	fbComm._HandleTopic(sTopic := MAIN_TOPIC, sPayload := 'command declination=30.5');
+	fbComm._HandleTopic(sTopic := MAIN_TOPIC, sPayload := 'command track=1');
+	AssertEquals_INT(Expected := 1, Actual := stub.nTrack, Message := 'complete on the main topic');
+	AssertEquals_LREAL(Expected := 10.5, Actual := stub.fTrackRa, Delta := 1.0E-9, Message := 'right ascension of the main topic');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+</Implementation>
+</Method>
+<Method Name="Turning_The_Switch_Clears_The_Buffers" Id="{0e41fc97-2729-4241-a7f8-0cbfcd8ceebf}">
+<Declaration><![CDATA[// A target sent before the switch was turned is gone afterwards, on both topics.
+METHOD PRIVATE Turning_The_Switch_Clears_The_Buffers
+VAR
+END_VAR
+]]></Declaration>
+<Implementation>
+<ST><![CDATA[TEST('Turning_The_Switch_Clears_The_Buffers');
+IF NOT bTurning_The_Switch_Clears_The_Buffers THEN
+	bTurning_The_Switch_Clears_The_Buffers := TRUE;
+	ResetHandler();
+	fbComm._HandleTopic(sTopic := MAIN_TOPIC, sPayload := 'command rightascension=10.5,declination=20.5');
+	fbComm._HandleTopic(sTopic := LOCAL_TOPIC, sPayload := 'command rightascension=10.5,declination=20.5');
+	cabinet.eMode := BROTLib.E_ControlMode.local;
+	fbComm._HandleTopic(sTopic := LOCAL_TOPIC, sPayload := 'command track=1');
+	AssertEquals_INT(Expected := 0, Actual := stub.nTrack, Message := 'local topic: buffer cleared');
+	cabinet.eMode := BROTLib.E_ControlMode.remote;
+	fbComm._HandleTopic(sTopic := MAIN_TOPIC, sPayload := 'command track=1');
+	AssertEquals_INT(Expected := 0, Actual := stub.nTrack, Message := 'main topic: buffer cleared');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+</Implementation>
+</Method>
+<Method Name="Without_Second_Topic_Nothing_Changes" Id="{9d14c05b-a3f2-47ca-abbb-5972f9b7b85e}">
+<Declaration><![CDATA[// sTopicSubLocal empty: other topics are ignored, and in Local the stop still passes on the main topic.
+METHOD PRIVATE Without_Second_Topic_Nothing_Changes
+VAR
+END_VAR
+]]></Declaration>
+<Implementation>
+<ST><![CDATA[TEST('Without_Second_Topic_Nothing_Changes');
+IF NOT bWithout_Second_Topic_Nothing_Changes THEN
+	bWithout_Second_Topic_Nothing_Changes := TRUE;
+	ResetHandler();
+	fbComm.sTopicSubLocal := '';
+	fbComm._HandleTopic(sTopic := LOCAL_TOPIC, sPayload := 'command park=1');
+	fbComm._HandleTopic(sTopic := '', sPayload := 'command park=1');
+	AssertEquals_INT(Expected := 0, Actual := stub.nOther, Message := 'other topics ignored');
+	cabinet.eMode := BROTLib.E_ControlMode.local;
+	fbComm._HandleTopic(sTopic := MAIN_TOPIC, sPayload := 'command park=1');
+	AssertEquals_INT(Expected := 0, Actual := stub.nOther, Message := 'Local: park refused');
+	fbComm._HandleTopic(sTopic := MAIN_TOPIC, sPayload := 'command stop=1');
+	AssertEquals_INT(Expected := 1, Actual := stub.nOther, Message := 'Local: stop passes');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+</Implementation>
+</Method>
+</POU>
+</TcPlcObject>

@@ -314,6 +314,8 @@ Notes:
   pyobs in Remote.
 - **IAG50cm:** the telescope control runs in both modes, so the HMI offers telescope-level pointing (including RA/Dec)
   in Local. Refusing MQTT motion verbs in Local is new behaviour there (the switch was published but not enforced).
+  **Changed 2026-12-31:** BROTgui is the local GUI there and has to work in Local too. It sends on its own command topic
+  (`sTopicSubLocal`, 4.4), which works in both positions. The switch only locks out the main topic (pyobs), completely.
 - `Stop()` from the HMI in Remote goes to the telescope that the MQTT source is driving and stops it. That is
   intended: stopping is always allowed (decided).
 
@@ -353,6 +355,11 @@ beyond the `PendantActive` bit.
   sketch had `derotator`, which is no verb, and lacked `nasmyth` and `dome_reset`, which are motion and reset verbs of 4.1.
 - A refused `track`/`slew` still consumes the coordinate buffers (as an incomplete one does), so nothing replays
   after the switch goes back to Remote.
+- **Second command topic (IAG50cm, optional):** with `sTopicSubLocal` set, the switch on Local locks out only `sTopicSub`,
+  but completely: `stop`, `dome_stop` and the data fields are ignored too. Commands get the usual refusal on the log
+  topic, data fields are dropped without a line. `sTopicSubLocal` is accepted in both positions. Each topic has its own
+  coordinate buffers, a pointing set belongs to the topic that started it, and turning the switch clears all of them. The
+  running motion is not touched. Empty (MONET) keeps the behaviour described above.
 - `Cabinet` unassigned keeps today's behaviour (everything accepted), so the change is backward compatible.
 - Telemetry: the gateway publishes nothing over MQTT. MQTT clients see the mode through telemetry; IAG50cm already
   publishes `TELESCOPE.STATUS.LOCAL_MODE`, MONET should publish the same key (MONETcommon work item).
