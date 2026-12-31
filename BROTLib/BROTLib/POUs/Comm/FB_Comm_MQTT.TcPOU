@@ -7,6 +7,7 @@ VAR_INPUT
     nHostPort     	: UINT := 1883;
     nKeepAlive    	: UINT := 60;
 	sTopicSub    	: STRING(255);
+	sTopicSubLocal	: STRING(255);	// optional: second command topic, for the client that also works with the cabinet switch on Local (BROTgui). With it, everything on sTopicSub is ignored in Local, the stop too. '' = one topic, as before
 	sTopicPublish  	: STRING(255);
 	sTopicLog     	: STRING(255);
 	Telescope     	: I_Telescope;
@@ -38,6 +39,8 @@ VAR
 	// match _handleMQTTMessage's sPayloadRcv : STRING(255) -- plain STRING (80 chars) here
 	// truncated any longer message before it ever reached the 255-capable handler (#24)
 	sPayloadRcv: 		STRING(255);
+	nSource				: INT := 0;		// topic of the message being handled: 0 = sTopicSub, 1 = sTopicSubLocal
+	bSubscribed			: BOOL;
 	tonHostNameStuck	: TON := (PT := T#30S);	// warn once if state 0 never completes (#5)
 	bHostNameStuckLogged: BOOL;
 	sStatusTopic		: STRING(255);	// {sTopicPublish}/status: 'online'/'offline' presence (#5)
@@ -107,7 +110,12 @@ CASE state OF
 	// with QoS 1 too (the broker delivers at the lower of the two). A command can then arrive twice: a repeated
 	// single-field track/slew finds the coordinate buffer consumed and is dropped, a repeated multi-field one goes
 	// to the same target again; the other commands only set a state that is already set.
-	IF fbMqttClient.Subscribe(sTopic:=sTopicSub, eQoS:=TcIotMqttQos.AtLeastOnceDelivery) THEN
+	bSubscribed := fbMqttClient.Subscribe(sTopic:=sTopicSub, eQoS:=TcIotMqttQos.AtLeastOnceDelivery);
+	IF bSubscribed AND sTopicSubLocal <> '' THEN
+		// if this one fails, both are subscribed again in the next cycle
+		bSubscribed := fbMqttClient.Subscribe(sTopic:=sTopicSubLocal, eQoS:=TcIotMqttQos.AtLeastOnceDelivery);
+	END_IF
+	IF bSubscribed THEN
 		bConnected := TRUE;
 		ADSLOGSTR(ADSLOG_MSGTYPE_HINT OR ADSLOG_MSGTYPE_LOG, 'MQTT connected to %s', sHostName);
 		// birth message: overwrites the retained 'offline' left by an earlier unclean disconnect
@@ -135,9 +143,7 @@ CASE state OF
 			fbMessage.GetTopic(pTopic:=ADR(sTopicRcv), nTopicSize:=SIZEOF(sTopicRcv) );
 			fbMessage.GetPayload(pPayload:=ADR(sPayloadRcv), nPayloadSize:=SIZEOF(sPayloadRcv), bSetNullTermination:=TRUE);
 			ADSLOGSTR(ADSLOG_MSGTYPE_HINT OR ADSLOG_MSGTYPE_LOG, 'MQTT %s', sPayloadRcv);
-			IF sTopicRcv = sTopicSub THEN
-				_handleMQTTMessage(sPayloadRcv);
-			END_IF // measurement
+			_HandleTopic(sTopic := sTopicRcv, sPayload := sPayloadRcv);
 		END_IF // Topic
 		sPayloadRcv := '';
     END_IF // Dequeue
@@ -145,6 +151,26 @@ CASE state OF
 END_CASE
 ]]></ST>
     </Implementation>
+    <Method Name="_HandleTopic" Id="{6f9e1f21-59a7-48ce-b1f1-d8d1c157c065}">
+      <Declaration><![CDATA[// Passes a message on if it came in on one of the command topics, and remembers which one in nSource.
+METHOD _HandleTopic
+VAR_INPUT
+	sTopic		: STRING(255);
+	sPayload	: STRING(255);
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF sTopic = sTopicSub THEN
+	nSource := 0;
+	_handleMQTTMessage(sPayload);
+ELSIF sTopicSubLocal <> '' AND sTopic = sTopicSubLocal THEN
+	nSource := 1;
+	_handleMQTTMessage(sPayload);
+	nSource := 0;
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
     <Method Name="_handleMQTTMessage" Id="{3fc5e2b4-d47a-4c7b-b15d-e4c641e066c5}">
       <Declaration><![CDATA[METHOD ABSTRACT _handleMQTTMessage : BOOL
 VAR_INPUT

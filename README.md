@@ -122,7 +122,7 @@ organised into four layers:
    | `I_Roof` | Roof (dome enclosure) open/close control |
    | `I_Focus`, `I_Filter`, `I_Brake` | Instrument subsystems (`I_Focus` has `MinPosition`/`MaxPosition` and `Stop()`) |
    | `I_MirrorCovers`, `I_Nasmyth`, `I_Hydraulics` | Telescope infrastructure (`I_MirrorCovers` has `Stop()`) |
-   | `I_Cabinet` (`FB_FixedCabinet`) | Read-only Local/Remote switch, E-stop, safety and pendant state; `FB_Comm_MQTT` refuses motion verbs in Local |
+   | `I_Cabinet` (`FB_FixedCabinet`) | Read-only Local/Remote switch, E-stop, safety and pendant state; `FB_Comm_MQTT` refuses motion verbs in Local (with `sTopicSubLocal`: ignores the main command topic, a second one still works) |
    | `I_SafetyDiagnostics` | Optional read-only safety detail (STO, restart pending, decoded TwinSAFE items) |
    | `I_Comm` | Telemetry/log publishing (`Publish`, `PublishLog`) |
    | `I_PointingModel` / `I_AltAzPointingModel` | A pointing model as a set of named terms (`ApplyTerms`, `TermSet`, `ResetToDefault`); the alt-az one adds `Forward`/`Inverse`. A telescope can bring its own model by deriving from `FB_BaseAltAzPointingModel` |

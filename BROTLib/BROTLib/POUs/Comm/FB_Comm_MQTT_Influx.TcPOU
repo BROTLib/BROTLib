@@ -23,8 +23,10 @@ VAR
 	nRefusalNext		: INT := 1;						// slot for the next new text
 	fbLogQueue		: FB_LogQueue;
 	nLostSinceNotice	: UDINT;	// lost lines not yet announced on the log topic
-	RaDec		: ST_RaDecCoordinate := (RightAscension := GVL_Math.LREAL_MIN, Declination := GVL_Math.LREAL_MIN);
-	AltAz		: ST_AltAzCoordinate := (Altitude := GVL_Math.LREAL_MIN, Azimuth := GVL_Math.LREAL_MIN);
+	// one buffer per command topic (nSource), so that the coordinates of two clients never mix
+	aRaDec		: ARRAY[0..1] OF ST_RaDecCoordinate := [(RightAscension := GVL_Math.LREAL_MIN, Declination := GVL_Math.LREAL_MIN), (RightAscension := GVL_Math.LREAL_MIN, Declination := GVL_Math.LREAL_MIN)];
+	aAltAz		: ARRAY[0..1] OF ST_AltAzCoordinate := [(Altitude := GVL_Math.LREAL_MIN, Azimuth := GVL_Math.LREAL_MIN), (Altitude := GVL_Math.LREAL_MIN, Azimuth := GVL_Math.LREAL_MIN)];
+	bLocalLast	: BOOL;		// cabinet switch at the last call of _CheckSwitch
 	dropped		: INT := 0;	// lines too long for the 255 character buffer, not published
 	deliveryFailed	: INT := 0;	// fbMqttClient.Publish() returned FALSE (e.g. client busy/not connected); periodic telemetry, not retried on purpose (#5)
 	// Live weather as sent by an external bridge (pybrotlib.weather) on {site}/Telescope/SET. Units are fixed: deg C,
@@ -37,6 +39,7 @@ VAR
 	// The pointing model set being collected from pm_<term> and pm_id fields (several messages), until pm_apply.
 	stPointingSet			: ST_PointingTermSet;
 	tonPointingStale		: TON;
+	nPointingSource			: INT;		// command topic (nSource) the set comes from
 	bPointingReceived		: BOOL;
 	bPayloadCut				: BOOL;		// the message fills the whole buffer and may be cut in the middle of a number
 	tonTemperatureStale	: TON;
@@ -47,6 +50,7 @@ END_VAR
     <Implementation>
       <ST><![CDATA[SUPER^();
 
+_CheckSwitch();
 _DrainLog();
 _UpdateWeather();
 _UpdatePointing();]]></ST>
@@ -116,12 +120,45 @@ END_VAR]]></Declaration>
 // Everything that is refused goes through _Refuse, so the sender sees it on the log topic.
 // GetPayload cuts a longer message at the 255 characters of the buffer; no pm_* field of such a message is taken.
 bPayloadCut := LEN(sPayloadRcv) >= 255;
+_CheckSwitch();
 IF NOT _DispatchPass(sPayloadRcv := sPayloadRcv, bVerbPass := FALSE) THEN
 	_DispatchPass(sPayloadRcv := sPayloadRcv, bVerbPass := TRUE);
-ELSIF FIND(sPayloadRcv, 'pm_') > 0 THEN
+ELSIF FIND(sPayloadRcv, 'pm_') > 0 AND nPointingSource = nSource THEN
 	// part of this message was ignored (spaces instead of commas): do not let a half collected set be applied
 	_ClearPointingSet();
 END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_IsLocal" Id="{48c436da-f1de-46a0-938a-91408b2b3c9e}">
+      <Declaration><![CDATA[// TRUE with the cabinet switch on Local; FALSE without a cabinet.
+METHOD PRIVATE _IsLocal : BOOL
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_IsLocal := Cabinet <> 0 AND_THEN Cabinet.ControlMode = E_ControlMode.local;
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_CheckSwitch" Id="{adf120ea-4aac-46ee-b4a0-47b006fb522a}">
+      <Declaration><![CDATA[// With two command topics: forgets half sent targets and pointing sets of both clients when the cabinet switch is turned,
+// so that nothing from before is used afterwards. The running motion is not touched. Runs every cycle and before each message.
+METHOD PRIVATE _CheckSwitch
+VAR
+	i	: INT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF sTopicSubLocal = '' OR _IsLocal() = bLocalLast THEN
+	RETURN;
+END_IF
+bLocalLast := _IsLocal();
+FOR i := 0 TO 1 DO
+	aRaDec[i].RightAscension := GVL_Math.LREAL_MIN;
+	aRaDec[i].Declination := GVL_Math.LREAL_MIN;
+	aAltAz[i].Azimuth := GVL_Math.LREAL_MIN;
+	aAltAz[i].Altitude := GVL_Math.LREAL_MIN;
+END_FOR
+_ClearPointingSet();
 ]]></ST>
       </Implementation>
     </Method>
@@ -138,16 +175,26 @@ VAR
 END_VAR
 ]]></Declaration>
       <Implementation>
-        <ST><![CDATA[// Cabinet switch on Local (specs/design/ui-tiers-and-hmi-gateway.md, 4.4): the motion and reset verbs are refused, the stop
+        <ST><![CDATA[// With a second command topic (sTopicSubLocal) the cabinet switch only locks out the first one, but completely: in Local
+// everything on it is ignored, also the stop and the data fields. Commands are answered on the log topic, data fields
+// (weather every minute) are dropped without a line. The second topic works in both positions.
+IF sTopicSubLocal <> '' THEN
+	IF nSource = 0 AND _IsLocal() THEN
+		IF F_MqttVerbIsMotion(parameter) OR parameter = 'stop' OR parameter = 'dome_stop' THEN
+			_Refuse(sReason := CONCAT(CONCAT('MQTT ', parameter), ' refused: cabinet switch on Local'), sDetail := '');
+		END_IF
+		RETURN;
+	END_IF
+// Cabinet switch on Local (specs/design/ui-tiers-and-hmi-gateway.md, 4.4): the motion and reset verbs are refused, the stop
 // direction and the data fields pass. A refused track/slew still consumes its coordinate buffers, so nothing is replayed
 // after the switch goes back to Remote. No Cabinet assigned: everything is accepted as before.
-IF Cabinet <> 0 AND_THEN Cabinet.ControlMode = E_ControlMode.local AND_THEN F_MqttVerbIsMotion(parameter) THEN
+ELSIF _IsLocal() AND_THEN F_MqttVerbIsMotion(parameter) THEN
 	IF parameter = 'track' THEN
-		RaDec.RightAscension := GVL_Math.LREAL_MIN;
-		RaDec.Declination := GVL_Math.LREAL_MIN;
+		aRaDec[nSource].RightAscension := GVL_Math.LREAL_MIN;
+		aRaDec[nSource].Declination := GVL_Math.LREAL_MIN;
 	ELSIF parameter = 'slew' THEN
-		AltAz.Azimuth := GVL_Math.LREAL_MIN;
-		AltAz.Altitude := GVL_Math.LREAL_MIN;
+		aAltAz[nSource].Azimuth := GVL_Math.LREAL_MIN;
+		aAltAz[nSource].Altitude := GVL_Math.LREAL_MIN;
 	ELSIF parameter = 'pm_apply' THEN
 		_ClearPointingSet();
 	END_IF
@@ -173,22 +220,22 @@ ELSIF parameter = 'track' AND Telescope <> 0 THEN
 	// rightascension/declination are buffered here: they arrive either as separate messages beforehand (pyBROT,
 	// BROTgui today) or in the same message as track (the data pass in _DispatchPass runs first, BROTLib#39);
 	// an incomplete pair is dropped with a log entry
-	IF RaDec.RightAscension > GVL_Math.LREAL_MIN AND RaDec.Declination > GVL_Math.LREAL_MIN THEN
-		Telescope.Track(RaDec.RightAscension, RaDec.Declination);
+	IF aRaDec[nSource].RightAscension > GVL_Math.LREAL_MIN AND aRaDec[nSource].Declination > GVL_Math.LREAL_MIN THEN
+		Telescope.Track(aRaDec[nSource].RightAscension, aRaDec[nSource].Declination);
 	ELSE
 		_Refuse(sReason := 'MQTT track refused: rightascension/declination incomplete', sDetail := sPayloadRcv);
 	END_IF
-	RaDec.RightAscension := GVL_Math.LREAL_MIN;
-	RaDec.Declination := GVL_Math.LREAL_MIN;
+	aRaDec[nSource].RightAscension := GVL_Math.LREAL_MIN;
+	aRaDec[nSource].Declination := GVL_Math.LREAL_MIN;
 ELSIF parameter = 'slew' AND Telescope <> 0 THEN
 	// see 'track' above -- same buffer-and-consume pattern, same incomplete-pair gap
-	IF AltAz.Azimuth > GVL_Math.LREAL_MIN AND AltAz.Altitude > GVL_Math.LREAL_MIN THEN
-		Telescope.Slew(AltAz.Azimuth, AltAz.Altitude);
+	IF aAltAz[nSource].Azimuth > GVL_Math.LREAL_MIN AND aAltAz[nSource].Altitude > GVL_Math.LREAL_MIN THEN
+		Telescope.Slew(aAltAz[nSource].Azimuth, aAltAz[nSource].Altitude);
 	ELSE
 		_Refuse(sReason := 'MQTT slew refused: azimuth/elevation incomplete', sDetail := sPayloadRcv);
 	END_IF
-	AltAz.Azimuth := GVL_Math.LREAL_MIN;
-	AltAz.Altitude := GVL_Math.LREAL_MIN;
+	aAltAz[nSource].Azimuth := GVL_Math.LREAL_MIN;
+	aAltAz[nSource].Altitude := GVL_Math.LREAL_MIN;
 ELSIF parameter = 'stop' AND Telescope <> 0 THEN
 	Telescope.Stop();
 ELSIF parameter = 'reset' AND Telescope <> 0 THEN
@@ -203,20 +250,20 @@ ELSIF parameter = 'nasmyth' AND Nasmyth <> 0 THEN
 // A rejected coordinate clears its buffer, so a following track/slew is dropped as incomplete instead of using
 // a value buffered by an earlier message.
 ELSIF parameter = 'rightascension' THEN
-	IF NOT _ParseLREAL(parameter := parameter, value := value, fMin := 0.0, fMax := 360.0, fValue => RaDec.RightAscension) THEN
-		RaDec.RightAscension := GVL_Math.LREAL_MIN;
+	IF NOT _ParseLREAL(parameter := parameter, value := value, fMin := 0.0, fMax := 360.0, fValue => aRaDec[nSource].RightAscension) THEN
+		aRaDec[nSource].RightAscension := GVL_Math.LREAL_MIN;
 	END_IF
 ELSIF parameter = 'declination' THEN
-	IF NOT _ParseLREAL(parameter := parameter, value := value, fMin := -90.0, fMax := 90.0, fValue => RaDec.Declination) THEN
-		RaDec.Declination := GVL_Math.LREAL_MIN;
+	IF NOT _ParseLREAL(parameter := parameter, value := value, fMin := -90.0, fMax := 90.0, fValue => aRaDec[nSource].Declination) THEN
+		aRaDec[nSource].Declination := GVL_Math.LREAL_MIN;
 	END_IF
 ELSIF parameter = 'elevation' THEN
-	IF NOT _ParseLREAL(parameter := parameter, value := value, fMin := -90.0, fMax := 90.0, fValue => AltAz.Altitude) THEN
-		AltAz.Altitude := GVL_Math.LREAL_MIN;
+	IF NOT _ParseLREAL(parameter := parameter, value := value, fMin := -90.0, fMax := 90.0, fValue => aAltAz[nSource].Altitude) THEN
+		aAltAz[nSource].Altitude := GVL_Math.LREAL_MIN;
 	END_IF
 ELSIF parameter = 'azimuth' THEN
-	IF NOT _ParseLREAL(parameter := parameter, value := value, fMin := -360.0, fMax := 360.0, fValue => AltAz.Azimuth) THEN
-		AltAz.Azimuth := GVL_Math.LREAL_MIN;
+	IF NOT _ParseLREAL(parameter := parameter, value := value, fMin := -360.0, fMax := 360.0, fValue => aAltAz[nSource].Azimuth) THEN
+		aAltAz[nSource].Azimuth := GVL_Math.LREAL_MIN;
 	END_IF
 ELSIF parameter = 'temperature' THEN
 	// deg C; the range only rejects garbage such as Kelvin (283) or Fahrenheit
@@ -881,6 +928,12 @@ END_VAR
 	_ClearPointingSet();
 	_Refuse(sReason := 'MQTT pointing field refused: the message fills the buffer and may be cut', sDetail := parameter);
 	RETURN;
+END_IF
+
+// a set belongs to the client that started it
+IF nPointingSource <> nSource THEN
+	_ClearPointingSet();
+	nPointingSource := nSource;
 END_IF
 
 IF parameter = 'pm_apply' OR parameter = 'pm_reset' THEN
